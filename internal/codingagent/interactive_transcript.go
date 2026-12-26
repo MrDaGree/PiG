@@ -59,6 +59,40 @@ type parsedEntry struct {
 // nothing is kept and rendering begins at the compaction itself, as
 // buildContextEntries compares each entry's id with it (session-manager.ts:499-507).
 // Mirrors session.go BuildContext foundFirstKept logic.
+//go:noinline
+func decodeCompactionEntry(e SessionEntry, dst *CompactionEntry) bool {
+	if v, ok := e.(CompactionEntry); ok {
+		*dst = v
+		return true
+	}
+	return json.Unmarshal(e.Raw(), dst) == nil
+}
+
+//go:noinline
+func decodeBranchSummaryEntry(e SessionEntry, dst *BranchSummaryEntry) bool {
+	if v, ok := e.(BranchSummaryEntry); ok {
+		*dst = v
+		return true
+	}
+	return json.Unmarshal(e.Raw(), dst) == nil
+}
+
+func decodeCustomMessageEntry(e SessionEntry, dst *CustomMessageEntry) bool {
+	if v, ok := e.(CustomMessageEntry); ok {
+		*dst = v
+		return true
+	}
+	return json.Unmarshal(e.Raw(), dst) == nil
+}
+
+func decodeCustomEntry(e SessionEntry, dst *CustomEntry) bool {
+	if v, ok := e.(CustomEntry); ok {
+		*dst = v
+		return true
+	}
+	return json.Unmarshal(e.Raw(), dst) == nil
+}
+
 func compactionTrimIndex(branch []parsedEntry) int {
 	lastCompactionIdx := -1
 	for i := range branch {
@@ -69,11 +103,9 @@ func compactionTrimIndex(branch []parsedEntry) int {
 	if lastCompactionIdx < 0 {
 		return 0
 	}
-	ce, ok := branch[lastCompactionIdx].entry.(CompactionEntry)
-	if !ok {
-		if err := json.Unmarshal(branch[lastCompactionIdx].entry.Raw(), &ce); err != nil {
-			return lastCompactionIdx
-		}
+	var ce CompactionEntry
+	if !decodeCompactionEntry(branch[lastCompactionIdx].entry, &ce) {
+		return lastCompactionIdx
 	}
 	if ce.FirstKeptEntryID == "" {
 		return lastCompactionIdx
@@ -288,21 +320,15 @@ func (m *InteractiveMode) renderSessionEntryListWithLive(entries []SessionEntry,
 			// The latest summarization usage also sets the context column;
 			// token and cost totals come from the session accounting.
 			if m.statusLine != nil {
-				ce, ok := e.(CompactionEntry)
-				if !ok {
-					ok = json.Unmarshal(e.Raw(), &ce) == nil
-				}
-				if ok && ce.Usage != nil {
+				var ce CompactionEntry
+				if decodeCompactionEntry(e, &ce) && ce.Usage != nil {
 					m.statusLine.SetTurnContextUsage(ce.Usage)
 				}
 			}
 		case "branch_summary":
 			if m.statusLine != nil {
-				bs, ok := e.(BranchSummaryEntry)
-				if !ok {
-					ok = json.Unmarshal(e.Raw(), &bs) == nil
-				}
-				if ok && bs.Usage != nil {
+				var bs BranchSummaryEntry
+				if decodeBranchSummaryEntry(e, &bs) && bs.Usage != nil {
 					m.statusLine.SetTurnContextUsage(bs.Usage)
 				}
 			}
@@ -529,11 +555,8 @@ func (m *InteractiveMode) renderSessionEntryListWithLive(entries []SessionEntry,
 				}
 			}
 		case "compaction":
-			ce, ok := pe.entry.(CompactionEntry)
-			if !ok {
-				ok = json.Unmarshal(pe.entry.Raw(), &ce) == nil
-			}
-			if ok {
+			var ce CompactionEntry
+			if decodeCompactionEntry(pe.entry, &ce) {
 				meta := entryMeta(ce.SessionEntryBase)
 				if liveID != "" && ce.ID == liveID {
 					meta = messageMeta{}
@@ -541,27 +564,18 @@ func (m *InteractiveMode) renderSessionEntryListWithLive(entries []SessionEntry,
 				m.addCompactionSummary(ce.Summary, ce.TokensBefore, ce.Usage, meta)
 			}
 		case "branch_summary":
-			be, ok := pe.entry.(BranchSummaryEntry)
-			if !ok {
-				ok = json.Unmarshal(pe.entry.Raw(), &be) == nil
-			}
-			if ok && be.Summary != "" {
+			var be BranchSummaryEntry
+			if decodeBranchSummaryEntry(pe.entry, &be) && be.Summary != "" {
 				m.addBranchSummary(be.Summary, be.Usage, entryMeta(be.SessionEntryBase))
 			}
 		case "custom_message":
-			cm, ok := pe.entry.(CustomMessageEntry)
-			if !ok {
-				ok = json.Unmarshal(pe.entry.Raw(), &cm) == nil
-			}
-			if ok && cm.Display {
+			var cm CustomMessageEntry
+			if decodeCustomMessageEntry(pe.entry, &cm) && cm.Display {
 				m.appendCustomMessage(cm, entryMeta(cm.SessionEntryBase))
 			}
 		case "custom":
-			ce, ok := pe.entry.(CustomEntry)
-			if !ok {
-				ok = json.Unmarshal(pe.entry.Raw(), &ce) == nil
-			}
-			if ok {
+			var ce CustomEntry
+			if decodeCustomEntry(pe.entry, &ce) {
 				m.addCustomEntryToChat(ce)
 			}
 		case "usage":

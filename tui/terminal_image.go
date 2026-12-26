@@ -549,9 +549,7 @@ func EncodeKitty(base64Data string, columns, rows, imageID int, moveCursor ...bo
 	ascii := length == len(base64Data)
 	paramStr := strings.Join(params, ",")
 	numChunks := (length + chunkSize - 1) / chunkSize
-	var out strings.Builder
-	// Pre-size once for the full payload plus per-chunk Kitty APC headers/trailers.
-	out.Grow(len(base64Data) + len(paramStr) + numChunks*14 + 16)
+	buf := make([]byte, 0, len(base64Data)+len(paramStr)+numChunks*14+16)
 	for off := 0; off < length; off += chunkSize {
 		end := min(off+chunkSize, length)
 		var chunk string
@@ -560,20 +558,17 @@ func EncodeKitty(base64Data string, columns, rows, imageID int, moveCursor ...bo
 		} else {
 			chunk = jsstring.Slice(base64Data, off, off+chunkSize)
 		}
-		switch {
-		case off == 0:
-			out.WriteString("\x1b_G")
-			out.WriteString(paramStr)
-			out.WriteString(",m=1;")
-		case end == length:
-			out.WriteString("\x1b_Gm=0;")
-		default:
-			out.WriteString("\x1b_Gm=1;")
+		if off == 0 {
+			buf = append(buf, "\x1b_G"+paramStr+",m=1;"...)
+		} else if end == length {
+			buf = append(buf, "\x1b_Gm=0;"...)
+		} else {
+			buf = append(buf, "\x1b_Gm=1;"...)
 		}
-		out.WriteString(chunk)
-		out.WriteString("\x1b\\")
+		buf = append(buf, chunk...)
+		buf = append(buf, '\x1b', '\\')
 	}
-	return out.String()
+	return string(buf)
 }
 
 func DeleteKittyImage(imageID int) string {

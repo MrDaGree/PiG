@@ -5067,22 +5067,17 @@ func (me *managedExt) makeEventHandler(event string, handlerID int) extension.Ha
 		if eventWire != nil && len(args) > 0 {
 			argsJSON, encoded = eventWire.Args()
 		}
-		var compactionBranchToken string
-		if event == "session_before_compact" && len(args) > 0 {
-			branch := eventwire.CompactionBranchFromContext(parent)
-			if branch == nil {
-				branch = inlineCompactionBranchFromEvent(args[0])
-			}
-			if branch != nil && me.host != nil && me.host.uiBridge != nil {
-				compactionBranchToken = me.host.uiBridge.registerCompactionBranch(branch)
-				defer me.host.uiBridge.unregisterCompactionBranch(compactionBranchToken)
+		var payload any
+		if len(args) > 0 {
+			payload = args[0]
+			if event == "session_before_compact" && me.host != nil && me.host.uiBridge != nil {
+				if token, paged := me.host.uiBridge.prepareCompactionBranch(eventwire.CompactionBranchFromContext(parent), payload); token != "" {
+					payload = paged
+					defer me.host.uiBridge.unregisterCompactionBranch(token)
+				}
 			}
 		}
 		if len(args) > 0 && !streamed && !encoded {
-			payload := args[0]
-			if compactionBranchToken != "" {
-				payload = pagedSessionBeforeCompactPayload(payload, compactionBranchToken)
-			}
 			var err error
 			argsJSON, err = marshalEventWireIn(parent, boundaryEventWire(wireEventPayload(payload), boundaryWire))
 			if err != nil {

@@ -3016,7 +3016,8 @@ class _CompactionBranchEntries:
         with self._lock:
             if self._loaded:
                 return self._entries
-            assert self._ctx is not None and self._token is not None
+            if self._ctx is None or self._token is None:
+                raise RuntimeError("compaction branch lazy loader missing context or token")
             entries: list[Any] = []
             cursor = 0
             while True:

@@ -3,9 +3,7 @@
 package codingagent
 
 import (
-	"bytes"
 	"errors"
-	"fmt"
 	"slices"
 	"sync/atomic"
 
@@ -38,8 +36,9 @@ var errCompactionBranchChanged = errors.New("session log replaced during compact
 func (b *CompactionBranchSnapshot) Validate(current *Session) error {
 	s := b.session
 	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if current != s || s.logGeneration != b.generation {
+	ok := current == s && s.logGeneration == b.generation
+	s.mu.RUnlock()
+	if !ok {
 		return errCompactionBranchChanged
 	}
 	return nil
@@ -73,7 +72,7 @@ func (b *CompactionBranchSnapshot) RawPage(current *Session, cursor, maxBytes in
 	}
 	total := len(b.slots)
 	if cursor < 0 || cursor > total {
-		return nil, 0, false, fmt.Errorf("compaction branch cursor %d out of range [0,%d]", cursor, total)
+		return nil, 0, false, errors.New("compaction branch cursor out of range")
 	}
 	if cursor == total {
 		return []json.RawMessage{}, total, false, nil
@@ -81,45 +80,29 @@ func (b *CompactionBranchSnapshot) RawPage(current *Session, cursor, maxBytes in
 	if maxBytes <= 0 {
 		maxBytes = defaultCompactionBranchPageBytes
 	}
-	page := make([]json.RawMessage, 0)
-	records := recordSource{s: s}
-	defer records.close()
-	reader := recordReader{blocks: s.blockList, window: true}
-	size := 0
+	var size int64
 	next := cursor
 	for next < total {
 		idx := int(b.slots[next])
-		slot := &s.slots[idx]
-		var raw []byte
+		var recSize int64
 		if resident := s.resident.get(idx); resident != nil {
-			raw = resident.Raw()
-			if len(page) > 0 && size+len(raw)+1 > maxBytes {
-				break
-			}
+			recSize = int64(len(resident.Raw()))
 		} else {
-			coldSize := s.coldSizeLocked(slot)
-			if len(page) > 0 && int64(size)+coldSize+1 > int64(maxBytes) {
-				break
-			}
-			reader.file = records.get()
-			record, ok := reader.recordSized(s.coldPart(slot), coldSize)
-			if !ok {
-				s.staleReads.Add(1)
-				return nil, 0, false, &RecordChangedError{ID: s.idAt(idx), Err: errRecordChanged}
-			}
-			var base struct {
-				Type string `json:"type"`
-				ID   string `json:"id"`
-			}
-			if err := json.Unmarshal(record, &base); err != nil || base.ID != s.idOf(slot) || base.Type != slot.typ() {
-				s.staleReads.Add(1)
-				return nil, 0, false, &RecordChangedError{ID: s.idAt(idx), Err: errRecordChanged}
-			}
-			raw = bytes.Clone(record)
+			recSize = s.coldSizeLocked(&s.slots[idx])
 		}
-		page = append(page, json.RawMessage(raw))
-		size += len(raw) + 1
+		if next > cursor && size+recSize+1 > int64(maxBytes) {
+			break
+		}
+		size += recSize + 1
 		next++
+	}
+	entries, err := b.readLocked(b.slots[cursor:next])
+	if err != nil {
+		return nil, 0, false, err
+	}
+	page := make([]json.RawMessage, len(entries))
+	for i, e := range entries {
+		page[i] = json.RawMessage(e.Raw())
 	}
 	return page, next, next < total, nil
 }

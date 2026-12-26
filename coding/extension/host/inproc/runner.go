@@ -45,20 +45,22 @@ func coerceResult[T any](handlerResult any) (T, bool) {
 	if typed, ok := handlerResult.(T); ok {
 		return typed, true
 	}
-	if raw, ok := handlerResult.(json.RawMessage); ok {
-		var out T
-		if err := jsstring.UnmarshalKeepingSurrogates(raw, &out); err == nil {
-			return out, true
-		}
-	}
-	if rawPtr, ok := handlerResult.(*json.RawMessage); ok && rawPtr != nil {
-		var out T
-		if err := json.Unmarshal(*rawPtr, &out); err == nil {
-			return out, true
-		}
+	var out T
+	if coerceRawResult(handlerResult, &out) {
+		return out, true
 	}
 	var zero T
 	return zero, false
+}
+
+func coerceRawResult(handlerResult, dst any) bool {
+	if raw, ok := handlerResult.(json.RawMessage); ok {
+		return jsstring.UnmarshalKeepingSurrogatesAny(raw, dst) == nil
+	}
+	if rawPtr, ok := handlerResult.(*json.RawMessage); ok && rawPtr != nil {
+		return json.Unmarshal(*rawPtr, dst) == nil
+	}
+	return false
 }
 
 // coerceInputEventResult handles the InputEventResult sealed interface,
@@ -2996,29 +2998,30 @@ func withToolResultFields(event extension.ToolResultEvent, content []any, detail
 // typedDetails converts details to *T and reports whether that is lossless:
 // the typed value encodes to the same JSON value as details.
 func typedDetails[T any](details any) (*T, bool) {
-	switch value := details.(type) {
-	case nil:
+	if details == nil {
 		return nil, true
-	case *T:
+	}
+	if value, ok := details.(*T); ok {
 		return value, true
 	}
-	raw, err := json.Marshal(details)
-	if err != nil {
-		return nil, false
-	}
 	out := new(T)
-	if json.Unmarshal(raw, out) != nil {
-		return nil, false
-	}
-	back, err := json.Marshal(out)
-	if err != nil {
-		return nil, false
-	}
-	var want, got any
-	if json.Unmarshal(raw, &want) != nil || json.Unmarshal(back, &got) != nil || !reflect.DeepEqual(want, got) {
+	if !losslessDecode(details, out) {
 		return nil, false
 	}
 	return out, true
+}
+
+func losslessDecode(details, dst any) bool {
+	raw, err := json.Marshal(details)
+	if err != nil || json.Unmarshal(raw, dst) != nil {
+		return false
+	}
+	back, err := json.Marshal(dst)
+	if err != nil {
+		return false
+	}
+	var want, got any
+	return json.Unmarshal(raw, &want) == nil && json.Unmarshal(back, &got) == nil && reflect.DeepEqual(want, got)
 }
 
 // Emit dispatches a generic ExtensionEvent to every handler registered
@@ -3077,12 +3080,6 @@ func (r *Runner) Emit(ctx context.Context, event extension.ExtensionEvent) (any,
 	}
 	isSessionBefore := isSessionBeforeEvent(event)
 	compactionBranch := eventwire.CompactionBranchFromContext(ctx)
-	var compactEvent *extension.SessionBeforeCompactEvent
-	if compactionBranch != nil {
-		if ev, ok := event.(extension.SessionBeforeCompactEvent); ok && ev.BranchEntries == nil {
-			compactEvent = &ev
-		}
-	}
 	var compactEntries []extension.SessionEntry
 	var compactHydrated bool
 	var result any
@@ -3094,7 +3091,7 @@ func (r *Runner) Emit(ctx context.Context, event extension.ExtensionEvent) (any,
 		}
 		for i, handler := range handlers {
 			dispatchEvent := event
-			if compactEvent != nil && !snapshot.jsonOnly[i] {
+			if compactionBranch != nil && !snapshot.jsonOnly[i] {
 				if !compactHydrated {
 					entries, branchErr := compactionBranch.FullEntries()
 					if branchErr != nil {
@@ -3103,9 +3100,7 @@ func (r *Runner) Emit(ctx context.Context, event extension.ExtensionEvent) (any,
 					compactEntries = entries
 					compactHydrated = true
 				}
-				ev := *compactEvent
-				ev.BranchEntries = slices.Clone(compactEntries)
-				dispatchEvent = ev
+				dispatchEvent = withCompactionBranchEntries(event, compactEntries)
 			}
 			handlerResult, err := callHandler(handler, dispatchEvent, dispatchCtx)
 			if err != nil {
@@ -3127,6 +3122,16 @@ func (r *Runner) Emit(ctx context.Context, event extension.ExtensionEvent) (any,
 		}
 	}
 	return result, nil
+}
+
+//go:noinline
+func withCompactionBranchEntries(event extension.ExtensionEvent, entries []extension.SessionEntry) extension.ExtensionEvent {
+	ev, ok := event.(extension.SessionBeforeCompactEvent)
+	if !ok || ev.BranchEntries != nil {
+		return event
+	}
+	ev.BranchEntries = append([]extension.SessionEntry(nil), entries...)
+	return ev
 }
 
 // callHandler invokes an extension event handler, converting a panic into an

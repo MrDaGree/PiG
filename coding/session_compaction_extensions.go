@@ -17,7 +17,7 @@ type sessionCompactionBranch struct {
 	snapshot *icodingagent.CompactionBranchSnapshot
 }
 
-func (b sessionCompactionBranch) FullEntries() ([]extension.SessionEntry, error) {
+func (b *sessionCompactionBranch) FullEntries() ([]extension.SessionEntry, error) {
 	entries, err := b.snapshot.FullEntries(b.session.inner.Load())
 	if err != nil {
 		return nil, err
@@ -27,7 +27,7 @@ func (b sessionCompactionBranch) FullEntries() ([]extension.SessionEntry, error)
 	return branchEntries, nil
 }
 
-func (b sessionCompactionBranch) RawPage(cursor, maxBytes int) ([]json.RawMessage, int, bool, error) {
+func (b *sessionCompactionBranch) RawPage(cursor, maxBytes int) ([]json.RawMessage, int, bool, error) {
 	return b.snapshot.RawPage(b.session.inner.Load(), cursor, maxBytes)
 }
 
@@ -58,7 +58,7 @@ func (s *Session) extensionCompaction(
 		return nil, false, err
 	}
 	// runner.ts emit awaits every handler with event.signal aborted and keeps their results; the abort reaches a handler as that signal, not as the end of its dispatch.
-	emitCtx := eventwire.WithCompactionBranch(context.WithoutCancel(ctx), sessionCompactionBranch{
+	emitCtx := eventwire.WithCompactionBranch(context.WithoutCancel(ctx), &sessionCompactionBranch{
 		session:  s,
 		snapshot: hookBranch,
 	})

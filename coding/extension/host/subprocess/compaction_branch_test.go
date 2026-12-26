@@ -204,7 +204,7 @@ func TestSessionBeforeCompactLargeBranchDispatchesUnderMaxFrameSize(t *testing.T
 			entryRaw:   entryRaw,
 		}
 		bridge := NewUIBridge(func() {})
-		token := bridge.registerCompactionBranch(smallBranch)
+		token, _ := bridge.prepareCompactionBranch(smallBranch, nil)
 		defer bridge.unregisterCompactionBranch(token)
 
 		totalEntries := 0
@@ -263,10 +263,16 @@ func TestInlineCompactionBranchRawPage(t *testing.T) {
 		extension.CustomEntry{Type: "custom", ID: "e2", CustomType: "t", Data: strings.Repeat("b", 200)},
 		extension.CustomEntry{Type: "custom", ID: "e3", CustomType: "t", Data: strings.Repeat("c", 200)},
 	}
-	branch := inlineCompactionBranchFromEvent(extension.SessionBeforeCompactEvent{
+	bridge := NewUIBridge(func() {})
+	token, _ := bridge.prepareCompactionBranch(nil, extension.SessionBeforeCompactEvent{
 		Type:          "session_before_compact",
 		BranchEntries: entries,
 	})
+	if token == "" {
+		t.Fatalf("expected non-empty token for inline compaction branch")
+	}
+	defer bridge.unregisterCompactionBranch(token)
+	branch := bridge.compactionBranches[token]
 	if branch == nil {
 		t.Fatalf("expected non-nil inline compaction branch")
 	}
