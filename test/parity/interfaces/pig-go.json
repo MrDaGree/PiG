@@ -20473,39 +20473,6 @@
       "shapeHash": "sha256:5d0afc15ceb9bb3242683a909c7581fe97b2f401b890fa4f174d426d15b75749"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/ai#OAuthCallbackServer.finish",
-      "package": "github.com/Pi-in-Go/PiG/ai",
-      "name": "OAuthCallbackServer.finish",
-      "kind": "function",
-      "exported": false,
-      "shape": {
-        "type": "func(value *T, hasValue bool, err error)"
-      },
-      "shapeHash": "sha256:53f8fc396f4ca3da3551e311882fe4f13d35dbcc1d2b60749e67eccc288b68ac"
-    },
-    {
-      "id": "go:github.com/Pi-in-Go/PiG/ai#OAuthCallbackServer.handle",
-      "package": "github.com/Pi-in-Go/PiG/ai",
-      "name": "OAuthCallbackServer.handle",
-      "kind": "function",
-      "exported": false,
-      "shape": {
-        "type": "func(w net/http.ResponseWriter, r *net/http.Request)"
-      },
-      "shapeHash": "sha256:20a5dc76cdbd3bd8282df6de028f7a3a99a3443622c0af07024d3e8a61a0684c"
-    },
-    {
-      "id": "go:github.com/Pi-in-Go/PiG/ai#OAuthCallbackServer.sendPage",
-      "package": "github.com/Pi-in-Go/PiG/ai",
-      "name": "OAuthCallbackServer.sendPage",
-      "kind": "function",
-      "exported": false,
-      "shape": {
-        "type": "func(w net/http.ResponseWriter, status int, html string)"
-      },
-      "shapeHash": "sha256:eab2a4713624c05a3db4fc4b502bae5ba026f06f12728856aa173ad523b12e50"
-    },
-    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#OAuthCallbackServerOptions",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "OAuthCallbackServerOptions",
@@ -56685,6 +56652,94 @@
       "shapeHash": "sha256:31cac5b359d9888bdbe3fe08c486b2e404a728edce6e0aaaa60e59ceafc92fb5"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#oauthCallbackServerCore",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "oauthCallbackServerCore",
+      "kind": "type",
+      "exported": false,
+      "shape": {
+        "type": "oauthCallbackServerCore"
+      },
+      "shapeHash": "sha256:8ebbdd1f9cdbab95592cb79b53b5a15664100657a5195b1155bcf8abdfcf3af1"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#oauthCallbackServerCore.cancel",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "oauthCallbackServerCore.cancel",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#oauthCallbackServerCore.close",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "oauthCallbackServerCore.close",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#oauthCallbackServerCore.finish",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "oauthCallbackServerCore.finish",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(value any, hasValue bool, err error)"
+      },
+      "shapeHash": "sha256:8d6ba6e0010186dcaadf7f27660899f497f070e2965a2724c68aec26fd3e15a8"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#oauthCallbackServerCore.handle",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "oauthCallbackServerCore.handle",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(w net/http.ResponseWriter, r *net/http.Request)"
+      },
+      "shapeHash": "sha256:20a5dc76cdbd3bd8282df6de028f7a3a99a3443622c0af07024d3e8a61a0684c"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#oauthCallbackServerCore.sendPage",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "oauthCallbackServerCore.sendPage",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(w net/http.ResponseWriter, status int, html string)"
+      },
+      "shapeHash": "sha256:eab2a4713624c05a3db4fc4b502bae5ba026f06f12728856aa173ad523b12e50"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#oauthCallbackServerCore.wait",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "oauthCallbackServerCore.wait",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func() (any, bool, error)"
+      },
+      "shapeHash": "sha256:16ca961fb4d6c9daccaa2af0dd828cf870c48c9b36bd57984f73053c1c8bb4b2"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#oauthCallbackServerCoreOptions",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "oauthCallbackServerCoreOptions",
+      "kind": "type",
+      "exported": false,
+      "shape": {
+        "type": "oauthCallbackServerCoreOptions"
+      },
+      "shapeHash": "sha256:47e7627509eb6d28e70ad7f00eae42b01bd912d4942f3542920c069934eef535"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#oauthContextAPIKey",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "oauthContextAPIKey",
@@ -66629,6 +66684,17 @@
       "shapeHash": "sha256:75373db30d52737850f0a9fa63ef7e1f4a4dd8988c75de553fc22f54d3d81e33"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#startOAuthCallbackServerCore",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "startOAuthCallbackServerCore",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, options oauthCallbackServerCoreOptions) (*oauthCallbackServerCore, error)"
+      },
+      "shapeHash": "sha256:50133ad9db0a29006b0f1b6c4795d89115e082d6321777d139852058aecaa1cd"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/ai#startOAuthRefreshWork",
       "package": "github.com/Pi-in-Go/PiG/ai",
       "name": "startOAuthRefreshWork",
@@ -69487,6 +69553,17 @@
         "type": "func() (string, error)"
       },
       "shapeHash": "sha256:60c06af2ab8dbe05a093fcda297ca37ab0155078bcee1a108937479e218ba9ff"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/ai#waitForCallbackOrManualInputCore",
+      "package": "github.com/Pi-in-Go/PiG/ai",
+      "name": "waitForCallbackOrManualInputCore",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, interaction AuthInteraction, callback *oauthCallbackServerCore, prompt AuthManualCodePrompt) (isCallback bool, value any, input string, err error)"
+      },
+      "shapeHash": "sha256:e77372abcc6960764db6b52459301c379ab45c1f34b41cb0a58e933cdba854f3"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/ai#walkOpenRouterListing",
@@ -97358,9 +97435,9 @@
       "kind": "type",
       "exported": false,
       "shape": {
-        "type": "cliExtensionHost[S any]"
+        "type": "cliExtensionHost"
       },
-      "shapeHash": "sha256:93d28a4cd46cc4189af2278f002fa29be67d179ea8b5a346ed07b855cec6ed97"
+      "shapeHash": "sha256:65c9fa324051165b98b5cd213327cbd36108f1f459d4a8bbeb70505e66ae7b67"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#cliExtensionHost.EndInput",
@@ -98087,6 +98164,127 @@
         "type": "func() []*github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.Host"
       },
       "shapeHash": "sha256:8d04b1c9322d9b2670acc5a79c06cbc59045204381a02b711dccfa003a746681"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#cliSessionFactory.stateFor",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "cliSessionFactory.stateFor",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(session *github.com/Pi-in-Go/PiG/coding.Session) (any, bool)"
+      },
+      "shapeHash": "sha256:718d89d029cd480901da9edfd75b757fecdb8d6ed4efb9955b3ee8dc12dae417"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#cliSessionFactoryCore",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "cliSessionFactoryCore",
+      "kind": "type",
+      "exported": false,
+      "shape": {
+        "type": "cliSessionFactoryCore"
+      },
+      "shapeHash": "sha256:c0b7497343a38e88e4a0507d8a7b65f76175cc8b5b076e34a752fa9fed770ec5"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#cliSessionFactoryCore.Close",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "cliSessionFactoryCore.Close",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#cliSessionFactoryCore.EndInput",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "cliSessionFactoryCore.EndInput",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#cliSessionFactoryCore.Factory",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "cliSessionFactoryCore.Factory",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func() github.com/Pi-in-Go/PiG/coding.CreateAgentSessionRuntimeFactory"
+      },
+      "shapeHash": "sha256:3a974bf7a68dc052342fff23ad74dd6382c9900fa8fb8d7202426ec7082afb69"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#cliSessionFactoryCore.HoldRetirements",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "cliSessionFactoryCore.HoldRetirements",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#cliSessionFactoryCore.TerminateProcesses",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "cliSessionFactoryCore.TerminateProcesses",
+      "kind": "function",
+      "exported": true,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#cliSessionFactoryCore.create",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "cliSessionFactoryCore.create",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(ctx context.Context, options github.com/Pi-in-Go/PiG/coding.CreateAgentSessionRuntimeOptions) (github.com/Pi-in-Go/PiG/coding.CreateAgentSessionRuntimeResult, error)"
+      },
+      "shapeHash": "sha256:d67b14fd023d365855c568ad834ba5042b1eab524fe32e0e143a14dd09bdc202"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#cliSessionFactoryCore.latestHost",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "cliSessionFactoryCore.latestHost",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func() *github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.Host"
+      },
+      "shapeHash": "sha256:e29e2794f3a22f7bbf61ba3ca63ba293cad982d2a4a10d9c660ddc4fa9d859b3"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#cliSessionFactoryCore.liveHosts",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "cliSessionFactoryCore.liveHosts",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func() []*github.com/Pi-in-Go/PiG/coding/extension/host/subprocess.Host"
+      },
+      "shapeHash": "sha256:8d04b1c9322d9b2670acc5a79c06cbc59045204381a02b711dccfa003a746681"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#cliSessionFactoryCore.stateFor",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "cliSessionFactoryCore.stateFor",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(session *github.com/Pi-in-Go/PiG/coding.Session) (any, bool)"
+      },
+      "shapeHash": "sha256:718d89d029cd480901da9edfd75b757fecdb8d6ed4efb9955b3ee8dc12dae417"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#cliSessionInputs",
@@ -262242,6 +262440,17 @@
       "shapeHash": "sha256:43983ff94e6601de804eabb64ed134c23c1e47f364abe01a0e36d3a0a2369411"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/engine#fuzzyFilterRanks",
+      "package": "github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/engine",
+      "name": "fuzzyFilterRanks",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(n int, query string, getText func(int) string, getPenalty func(int) float64) ([]fuzzyRank, bool)"
+      },
+      "shapeHash": "sha256:cc090407a2e868ed843d24d0408ff07204cfdbc90144ca19353cb2bcbe6fdb6b"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/engine#fuzzyRank",
       "package": "github.com/Pi-in-Go/PiG/extensions/sdk/tui/internal/engine",
       "name": "fuzzyRank",
@@ -412390,6 +412599,17 @@
         "type": "[25]int16"
       },
       "shapeHash": "sha256:43983ff94e6601de804eabb64ed134c23c1e47f364abe01a0e36d3a0a2369411"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/tui#fuzzyFilterRanks",
+      "package": "github.com/Pi-in-Go/PiG/tui",
+      "name": "fuzzyFilterRanks",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(n int, query string, getText func(int) string, getPenalty func(int) float64) ([]fuzzyRank, bool)"
+      },
+      "shapeHash": "sha256:cc090407a2e868ed843d24d0408ff07204cfdbc90144ca19353cb2bcbe6fdb6b"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/tui#fuzzyRank",
