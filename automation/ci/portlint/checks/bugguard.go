@@ -8,6 +8,7 @@ import (
 	"go/types"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -129,8 +130,8 @@ func bodyBoundedInFunc(p *Pass, stack []ast.Node, sel *ast.SelectorExpr, readPos
 		return false
 	}
 	var body *ast.BlockStmt
-	for i := len(stack) - 1; i >= 0; i-- {
-		switch fn := stack[i].(type) {
+	for _, s := range slices.Backward(stack) {
+		switch fn := s.(type) {
 		case *ast.FuncDecl:
 			body = fn.Body
 		case *ast.FuncLit:
