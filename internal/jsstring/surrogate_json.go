@@ -41,6 +41,10 @@ func UnmarshalKeepingSurrogates[T any](data []byte, value *T) error {
 
 // UnmarshalKeepingSurrogatesAny is the non-generic form of UnmarshalKeepingSurrogates for callers that already hold a pointer as any.
 func UnmarshalKeepingSurrogatesAny(data []byte, value any) error {
+	return unmarshalKeepingSurrogates(data, value)
+}
+
+func unmarshalKeepingSurrogates(data []byte, value any) error {
 	if HasSurrogateEscape(data) && sdkjson.Unmarshal(data, value) == nil {
 		return nil
 	}

@@ -77,17 +77,10 @@ func decodeRunnerEvent(raw json.RawMessage) (extension.ExtensionEvent, error) {
 	return nil, fmt.Errorf("the event type %q is not one the generic emit() takes: use its own emit method", probe.Type)
 }
 
-func decodeEventInto(raw json.RawMessage, dst any) error {
-	if err := json.Unmarshal(raw, dst); err != nil {
-		return fmt.Errorf("event: %w", err)
-	}
-	return nil
-}
-
 func decodeEvent[T extension.ExtensionEvent](raw json.RawMessage) (extension.ExtensionEvent, error) {
 	var event T
-	if err := decodeEventInto(raw, &event); err != nil {
-		return nil, err
+	if err := json.Unmarshal(raw, &event); err != nil {
+		return nil, fmt.Errorf("event: %w", err)
 	}
 	return event, nil
 }

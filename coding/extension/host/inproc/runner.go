@@ -3013,7 +3013,8 @@ func typedDetails[T any](details any) (*T, bool) {
 
 func losslessDecode(details, dst any) bool {
 	raw, err := json.Marshal(details)
-	if err != nil || json.Unmarshal(raw, dst) != nil {
+	//perf:ok cold: once per dynamic extension detail coercion
+	if err != nil || json.Unmarshal(raw, dst) != nil { //portlint:allow jsonclone checks lossless conversion of dynamic extension details into a typed struct
 		return false
 	}
 	back, err := json.Marshal(dst)
@@ -3021,7 +3022,8 @@ func losslessDecode(details, dst any) bool {
 		return false
 	}
 	var want, got any
-	return json.Unmarshal(raw, &want) == nil && json.Unmarshal(back, &got) == nil && reflect.DeepEqual(want, got)
+	//perf:ok cold: once per dynamic extension detail coercion
+	return json.Unmarshal(raw, &want) == nil && json.Unmarshal(back, &got) == nil && reflect.DeepEqual(want, got) //portlint:allow jsonclone verifies round-trip JSON equivalence of dynamic extension details
 }
 
 // Emit dispatches a generic ExtensionEvent to every handler registered

@@ -1332,14 +1332,6 @@ count = 1
 class = "cold: once per user bash event"
 
 [[hit]]
-file = "coding/extension/host/inproc/runner.go"
-func = "typedDetails"
-pattern = "json-roundtrip"
-detail = "marshal+unmarshal"
-count = 3
-class = "cold: once per user bash event"
-
-[[hit]]
 file = "coding/extension/host/runtimecell/cache_lifecycle.go"
 func = "classifyCacheEntry"
 pattern = "env-stat"

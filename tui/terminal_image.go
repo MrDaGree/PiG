@@ -548,7 +548,7 @@ func EncodeKitty(base64Data string, columns, rows, imageID int, moveCursor ...bo
 	}
 	ascii := length == len(base64Data)
 	paramStr := strings.Join(params, ",")
-	numChunks := (length + chunkSize - 1) / chunkSize
+	numChunks := (length + chunkSize - 1) / chunkSize //portlint:allow numbers ceiling integer division for Kitty chunk count
 	buf := make([]byte, 0, len(base64Data)+len(paramStr)+numChunks*14+16)
 	for off := 0; off < length; off += chunkSize {
 		end := min(off+chunkSize, length)

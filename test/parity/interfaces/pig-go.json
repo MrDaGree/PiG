@@ -87298,17 +87298,6 @@
       "shapeHash": "sha256:c9ded05e8e5a06b9813fc4d6049a2e7ef8eecf2671e4699c227f868d6f6c85c1"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/coding#decodeEventInto",
-      "package": "github.com/Pi-in-Go/PiG/coding",
-      "name": "decodeEventInto",
-      "kind": "function",
-      "exported": false,
-      "shape": {
-        "type": "func(raw github.com/Pi-in-Go/PiG/extensions/sdk/json.RawMessage, dst any) error"
-      },
-      "shapeHash": "sha256:729986220588d5819301f7aa79bcae5d28a8862f40e98a6e982e5c0736b7f51e"
-    },
-    {
       "id": "go:github.com/Pi-in-Go/PiG/coding#decodeJSON",
       "package": "github.com/Pi-in-Go/PiG/coding",
       "name": "decodeJSON",
