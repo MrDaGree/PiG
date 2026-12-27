@@ -278,8 +278,7 @@ impl EventSubscriber {
                 let state = ctx.compaction_branch.clone().ok_or_else(|| {
                     "session_before_compact handler ran without its branch state".to_string()
                 })?;
-                let event =
-                    crate::SessionBeforeCompactEvent::new(ctx, std::mem::take(data), state);
+                let event = crate::SessionBeforeCompactEvent::new(ctx, std::mem::take(data), state);
                 handler(ctx, &event)
             },
         )
