@@ -15,6 +15,9 @@ services:
       - home:/home/roam
       - workspace:/workspace
       # Machine-level mcp.json; bind-mounted so agents reach the compose network.
+      # Mounted at both paths pig-roam reads: the pig CLI's agent dir (chats use it)
+      # and ~/.pig-roam/mcp.json (the settings panel).
+      - ${HOME}/.pig-roam/mcp.json:/home/roam/.pig/agent/mcp.json:ro
       - ${HOME}/.pig-roam/mcp.json:/home/roam/.pig-roam/mcp.json:ro
 
   # SearXNG meta-search; JSON API is what agents query through the MCP bridge.
