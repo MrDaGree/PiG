@@ -906,8 +906,8 @@ func (s *Session) retainLocked() {
 	for _, idx := range s.ctxPath[max(0, len(s.ctxPath)-retainTailEntries):] {
 		keep[idx] = struct{}{}
 	}
-	for i := len(s.ctxPath) - 1; i >= 0; i-- {
-		if idx := s.ctxPath[i]; s.slots[idx].typ() == typeCompaction {
+	for _, idx := range slices.Backward(s.ctxPath) {
+		if s.slots[idx].typ() == typeCompaction {
 			keep[idx] = struct{}{}
 			break
 		}

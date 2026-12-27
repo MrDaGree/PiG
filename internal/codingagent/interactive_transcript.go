@@ -59,6 +59,7 @@ type parsedEntry struct {
 // nothing is kept and rendering begins at the compaction itself, as
 // buildContextEntries compares each entry's id with it (session-manager.ts:499-507).
 // Mirrors session.go BuildContext foundFirstKept logic.
+//
 //go:noinline
 func decodeCompactionEntry(e SessionEntry, dst *CompactionEntry) bool {
 	if v, ok := e.(CompactionEntry); ok {

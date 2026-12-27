@@ -100,14 +100,14 @@ func TestSessionBeforeCompactLargeBranchDispatchesUnderMaxFrameSize(t *testing.T
 	t.Run("lazy handler transfers zero branchEntries pages", func(t *testing.T) {
 		branch.pageCalls.Store(0)
 		hostEnd, peerEnd := net.Pipe()
-		defer hostEnd.Close()
-		defer peerEnd.Close()
+		t.Cleanup(func() { _ = hostEnd.Close() })
+		t.Cleanup(func() { _ = peerEnd.Close() })
 
 		bridge := NewUIBridge(func() {})
 		host := &Host{uiBridge: bridge}
 		conn := NewConn("compact-lazy", hostEnd)
 		conn.Start(context.Background())
-		defer conn.Close("test")
+		t.Cleanup(func() { _ = conn.Close("test") })
 
 		me := &managedExt{
 			config: ExtConfig{Name: "compact-lazy"},

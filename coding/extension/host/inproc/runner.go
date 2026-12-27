@@ -3079,11 +3079,42 @@ func (r *Runner) Emit(ctx context.Context, event extension.ExtensionEvent) (any,
 		return nil, nil
 	}
 	isSessionBefore := isSessionBeforeEvent(event)
-	compactionBranch := eventwire.CompactionBranchFromContext(ctx)
+	if compactionBranch := eventwire.CompactionBranchFromContext(ctx); compactionBranch != nil {
+		return r.emitWithCompactionBranch(ctx, dispatchCtx, event, eventType, isSessionBefore, compactionBranch)
+	}
+	var result any
+	for _, snapshot := range snapshotEventHandlers(r.extensions, eventType) {
+		ext, handlers := snapshot.ext, snapshot.handlers
+		if len(handlers) == 0 {
+			continue
+		}
+		for _, handler := range handlers {
+			handlerResult, err := callHandler(handler, event, dispatchCtx)
+			if err != nil {
+				r.recordHandlerError(ctx, ext.Path, eventType, err)
+				invocation.Acknowledge(dispatchCtx)
+				continue
+			}
+			// Upstream runner.ts:emit suspends at await handler even when the handler returns synchronously.
+			invocation.Acknowledge(dispatchCtx)
+			if handlerResult == nil {
+				continue
+			}
+			if isSessionBefore {
+				result = handlerResult
+				if sessionBeforeIsCancel(handlerResult) {
+					return handlerResult, nil
+				}
+			}
+		}
+	}
+	return result, nil
+}
+
+func (r *Runner) emitWithCompactionBranch(ctx, dispatchCtx context.Context, event extension.ExtensionEvent, eventType string, isSessionBefore bool, compactionBranch eventwire.CompactionBranch) (any, error) {
 	var compactEntries []extension.SessionEntry
 	var compactHydrated bool
 	var result any
-
 	for _, snapshot := range snapshotJSONEventHandlers(r.extensions, eventType) {
 		ext, handlers := snapshot.ext, snapshot.handlers
 		if len(handlers) == 0 {
@@ -3091,7 +3122,7 @@ func (r *Runner) Emit(ctx context.Context, event extension.ExtensionEvent) (any,
 		}
 		for i, handler := range handlers {
 			dispatchEvent := event
-			if compactionBranch != nil && !snapshot.jsonOnly[i] {
+			if !snapshot.jsonOnly[i] {
 				if !compactHydrated {
 					entries, branchErr := compactionBranch.FullEntries()
 					if branchErr != nil {

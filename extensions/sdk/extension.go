@@ -185,13 +185,13 @@ type Extension struct {
 	// startObserver is set by tests of this package before the extension serves, never while it runs. It is called with the method and id of each request that takes a place, after the earlier places were released and before this one is.
 	startObserver func(method, id string)
 	// children are the child agent sessions this extension created and has not disposed (child_session.go).
-	children           childSessions
-	commandFuncs                map[string]CommandFunc
-	eventFuncs                  map[int]EventFunc
-	sessionBeforeCompactFuncs   map[int]SessionBeforeCompactFunc
-	shortcutFuncs               map[string]ShortcutFunc
-	rendererFuncs      map[string]RendererFunc
-	entryRendererFuncs map[string]EntryRendererFunc
+	children                  childSessions
+	commandFuncs              map[string]CommandFunc
+	eventFuncs                map[int]EventFunc
+	sessionBeforeCompactFuncs map[int]SessionBeforeCompactFunc
+	shortcutFuncs             map[string]ShortcutFunc
+	rendererFuncs             map[string]RendererFunc
+	entryRendererFuncs        map[string]EntryRendererFunc
 	// The kit forms of the message and entry renderers (D107); a customType
 	// has a line form or a view form.
 	messageViewRendererFuncs map[string]MessageViewRendererFunc

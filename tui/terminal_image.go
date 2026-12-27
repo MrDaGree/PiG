@@ -558,11 +558,12 @@ func EncodeKitty(base64Data string, columns, rows, imageID int, moveCursor ...bo
 		} else {
 			chunk = jsstring.Slice(base64Data, off, off+chunkSize)
 		}
-		if off == 0 {
+		switch {
+		case off == 0:
 			buf = append(buf, "\x1b_G"+paramStr+",m=1;"...)
-		} else if end == length {
+		case end == length:
 			buf = append(buf, "\x1b_Gm=0;"...)
-		} else {
+		default:
 			buf = append(buf, "\x1b_Gm=1;"...)
 		}
 		buf = append(buf, chunk...)

@@ -458,8 +458,8 @@ func (t *TreeList) SetInitialCursor(currentLeafID, initialSelectedID string) {
 			}
 			kids := t.root.NodeChildren()
 			stack := make([]parentFrame, 0, len(kids))
-			for i := len(kids) - 1; i >= 0; i-- {
-				stack = append(stack, parentFrame{node: kids[i]})
+			for _, kid := range slices.Backward(kids) {
+				stack = append(stack, parentFrame{node: kid})
 			}
 			for len(stack) > 0 {
 				f := stack[len(stack)-1]
@@ -467,8 +467,8 @@ func (t *TreeList) SetInitialCursor(currentLeafID, initialSelectedID string) {
 				id := f.node.NodeID()
 				parents[id] = f.parent
 				nk := f.node.NodeChildren()
-				for i := len(nk) - 1; i >= 0; i-- {
-					stack = append(stack, parentFrame{parent: id, node: nk[i]})
+				for _, n := range slices.Backward(nk) {
+					stack = append(stack, parentFrame{parent: id, node: n})
 				}
 			}
 		}
@@ -714,10 +714,10 @@ func (t *TreeList) flatten(n TreeNode, parentID string, parentMultipleChildren b
 			childGutters = next
 		}
 
-		for i := len(kids) - 1; i >= 0; i-- {
+		for i, kid := range slices.Backward(kids) {
 			childIsLast := i == len(kids)-1
 			stack = append(stack, flattenFrame{
-				node:                   kids[i],
+				node:                   kid,
 				parentID:               nodeID,
 				parentMultipleChildren: multipleChildren,
 				indent:                 childIndent,

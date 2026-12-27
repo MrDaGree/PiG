@@ -308,8 +308,8 @@ func (s *Session) lazyTree() ([]*SessionTreeNode, *lazyTree) {
 	}
 	// Pre-order iterative walk so deep linear trees do not grow a multi-megabyte goroutine stack.
 	stack = stack[:0]
-	for i := len(roots) - 1; i >= 0; i-- {
-		stack = append(stack, roots[i])
+	for _, root := range slices.Backward(roots) {
+		stack = append(stack, root)
 	}
 	for len(stack) > 0 {
 		n := stack[len(stack)-1]
@@ -320,8 +320,8 @@ func (s *Session) lazyTree() ([]*SessionTreeNode, *lazyTree) {
 				lt.callSlots[id] = ln.slot
 			}
 		}
-		for i := len(n.Children) - 1; i >= 0; i-- {
-			stack = append(stack, n.Children[i])
+		for _, v := range slices.Backward(n.Children) {
+			stack = append(stack, v)
 		}
 	}
 	return roots, lt
