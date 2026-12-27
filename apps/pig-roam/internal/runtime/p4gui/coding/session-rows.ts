@@ -31,11 +31,11 @@ export function renderSessionMarkIcon(row: RailRow): HTMLElement {
     dataset: { sessionMark: mark },
   });
   if (mark === "working") {
-    wrap.append(
-      el("span", { className: "pgc-pulse" }),
-      el("span", { className: "pgc-pulse" }),
-      el("span", { className: "pgc-pulse" })
-    );
+    wrap.appendChild(el("span", {
+      className: "pg-tr-working",
+      dataset: { transcriptWorking: "" },
+      attrs: { "aria-hidden": "true" },
+    }));
   } else {
     wrap.appendChild(el("span", { className: "pgc-mark-dot" }));
   }

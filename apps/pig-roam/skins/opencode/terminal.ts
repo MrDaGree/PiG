@@ -409,8 +409,11 @@ export function createTerminalController(): TerminalController {
       termContainer.className = "oc-term-host";
       host.appendChild(termContainer);
 
+      const container = termContainer;
       void loadXterm(shell).then((mods) => {
-        if (!mods || !termContainer || !host.isConnected) {
+        // A newer render owns the panel if the shell updated during loading.
+        if (container !== termContainer || !host.isConnected) return;
+        if (!mods) {
           store.set({ bottomPanelOpen: false });
           return;
         }

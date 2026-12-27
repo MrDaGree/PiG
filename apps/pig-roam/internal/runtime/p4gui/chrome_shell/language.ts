@@ -7,7 +7,7 @@ import { type LocaleChoice, type Translator, el, makeTranslator } from "./types.
 export interface PreferencesDoc {
   version?: number;
   theme?: "system" | "light" | "dark";
-  density?: "comfortable" | "compact";
+  density?: "comfortable" | "compact" | "wide";
   locale?: string;
   updatedAt?: string;
 }

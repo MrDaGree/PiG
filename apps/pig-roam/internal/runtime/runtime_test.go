@@ -197,6 +197,11 @@ func TestRuntimeAppWebServesAndHotReloadsWebPlugin(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("GET %s = %d", pluginsMatch[1], code)
 	}
+	for _, id := range []string{"Available skills", "pig-roam.mac.inspector"} {
+		if !strings.Contains(pluginsJS, id) {
+			t.Fatalf("shipped plugin bundle missing %s", id)
+		}
+	}
 	if !strings.Contains(pluginsJS, "pig-roam-core-status") {
 		t.Fatalf("expected built-in web plugin code in %s, got:\n%.400s", pluginsMatch[1], pluginsJS)
 	}

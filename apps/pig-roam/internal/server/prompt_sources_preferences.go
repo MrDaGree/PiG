@@ -518,7 +518,7 @@ func (s *Server) handlePreferences(w http.ResponseWriter, r *http.Request) {
 		if stored.Theme == "system" || stored.Theme == "light" || stored.Theme == "dark" {
 			doc.Theme = stored.Theme
 		}
-		if stored.Density == "comfortable" || stored.Density == "compact" {
+		if stored.Density == "comfortable" || stored.Density == "compact" || stored.Density == "wide" {
 			doc.Density = stored.Density
 		}
 		if canonLoc, ok := normalizePreferenceLocale(stored.Locale); ok {
@@ -573,7 +573,7 @@ func (s *Server) handlePreferences(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.Density != nil {
 			d := strings.ToLower(strings.TrimSpace(*req.Density))
-			if d != "comfortable" && d != "compact" {
+			if d != "comfortable" && d != "compact" && d != "wide" {
 				writeJSONError(w, http.StatusBadRequest, "invalid density preference")
 				return
 			}

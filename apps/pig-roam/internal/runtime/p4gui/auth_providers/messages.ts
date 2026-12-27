@@ -220,6 +220,8 @@ export const preferencesMessages = {
   saved: "Preferences saved.",
   saveFailed: "Couldn't save your preference. Try again.",
   loading: "Loading preferences…",
+  skin: "Skin",
+  defaultSkin: "Default",
   theme: "Theme",
   options: {
     system: "System",
@@ -227,6 +229,7 @@ export const preferencesMessages = {
     dark: "Dark",
     comfortable: "Comfortable",
     compact: "Compact",
+    wide: "Wide",
     en: "English",
     de: "Deutsch",
     ja: "日本語",

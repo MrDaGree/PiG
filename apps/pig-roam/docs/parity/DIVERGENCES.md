@@ -69,6 +69,10 @@ This document records intentional architectural and security divergences between
     - Only `http://` and `https://` base URLs with a non-empty host and no userinfo, query, or fragment are accepted; spoofable `X-Forwarded-*` / `Forwarded` headers are never trusted; invite secrets remain strictly in the `#` fragment. Designed to align with upstream's `PublicAddresses` (`kind: "host"`) seam.
     - The owner approved it on 2026-12-24.
 
+15. **Optional paired Mac execution (internal/server/paired.go, mac_worker.go)**
+    - This Roam product extension uses one owner-configured worker and outbound HTTPS WebSocket. The chat's first metadata entry binds it to that desktop, a private session and an optional project name. The worker runs its installed agent in a separate scratch folder for each chat with no project. A missing worker never selects another machine.
+    - The Mac and Context usage inspectors and standalone install manifest are Roam product features. They add no Stock PiG behavior. See the README for the trust boundary and limitations. The web host, worker transport and durable destination tests cover these additions separately from the upstream port ledger.
+
 ## Look and layout
 
 The stock page looks and behaves as upstream's does. Compare the two running side by side, with the same window,

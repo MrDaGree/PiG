@@ -218,7 +218,7 @@ func ValidateAndNormalizePreferencesDoc(doc PreferencesDoc) (PreferencesDoc, err
 		return PreferencesDoc{}, fmt.Errorf("invalid theme preference %q", doc.Theme)
 	}
 	density := strings.ToLower(strings.TrimSpace(doc.Density))
-	if density != "comfortable" && density != "compact" {
+	if density != "comfortable" && density != "compact" && density != "wide" {
 		return PreferencesDoc{}, fmt.Errorf("invalid density preference %q", doc.Density)
 	}
 	locale := strings.ToLower(strings.TrimSpace(doc.Locale))

@@ -411,6 +411,9 @@ func (s *Server) handleChatPending(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pending := s.runner.PendingRequests(runID)
+	if s.isOwner(r) {
+		pending = append(pending, s.mac.prompts(runID)...)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"pending": pending,
 		"count":   len(pending),
@@ -445,13 +448,25 @@ func (s *Server) handleChatRespond(w http.ResponseWriter, r *http.Request) {
 	if !s.mayInRun(w, r, strings.TrimSpace(req.RunID), runtime.MaySend) {
 		return
 	}
-	err := s.runner.Respond(strings.TrimSpace(req.RunID), strings.TrimSpace(req.ID), harness.InteractiveResponse{
+	reply := harness.InteractiveResponse{
 		Choice: strings.TrimSpace(req.Choice),
 		Reason: strings.TrimSpace(req.Reason),
 		Answer: req.Answer,
 		Values: req.Values,
 		Cancel: req.Cancel,
-	})
+	}
+	id := strings.TrimSpace(req.RunID)
+	var err error
+	if s.mac.hasJob(id) {
+		if !s.isOwner(r) {
+			http.Error(w, "owner required", 403)
+			return
+		}
+		reply.ID = strings.TrimSpace(req.ID)
+		err = s.mac.respond(id, reply)
+	} else {
+		err = s.runner.Respond(id, strings.TrimSpace(req.ID), reply)
+	}
 	if err != nil {
 		status := http.StatusBadRequest
 		if strings.Contains(err.Error(), "not found") {
@@ -630,7 +645,12 @@ func (s *Server) handlePluginAsset(w http.ResponseWriter, r *http.Request) {
 	if ct := pluginAssetContentType(assetPath); ct != "" {
 		w.Header().Set("Content-Type", ct)
 	}
-	w.Header().Set("Cache-Control", "public, max-age=3600")
+	// Plugin styles keep the same URL when an upgrade replaces their contents.
+	if strings.EqualFold(filepath.Ext(assetPath), ".css") {
+		w.Header().Set("Cache-Control", "no-cache")
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+	}
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	servePluginAsset(w, r, assetPath)

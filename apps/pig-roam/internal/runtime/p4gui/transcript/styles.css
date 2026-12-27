@@ -1043,6 +1043,19 @@ button.pg-tr-line:hover {
   .pg-tr-composer { width: min(100% - 32px, var(--pg-tr-column, 768px) + 32px); }
 }
 
+/* Keep the same outer gutters as the transcript as the conversation grows. */
+:root[data-density="wide"] .pg-tr-list > * { margin-inline: 0; }
+:root[data-density="wide"] .pg-tr-list > .pg-tr-line { margin-inline: -12px; }
+:root[data-density="wide"] .pg-tr-composer {
+  margin-inline: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding-inline: 12px;
+}
+@container conversation (inline-size > 42rem) {
+  :root[data-density="wide"] .pg-tr-composer { padding-inline: 16px; }
+}
+
 .pg-tr-composer-box {
   display: flex;
   flex-direction: column;

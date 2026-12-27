@@ -252,6 +252,18 @@ func TestPromptSourcesAndPreferencesEndpoints(t *testing.T) {
 		t.Fatalf("owner preferences polluted: %d %+v", code, ownerAgain)
 	}
 
+	code, wide := doReq(http.MethodPut, "/api/preferences", "127.0.0.1:50000", []byte(`{"density":"wide"}`), map[string]string{
+		"Content-Type": "application/json",
+		"Origin":       baseURL,
+	})
+	if code != http.StatusOK || wide["density"] != "wide" {
+		t.Fatalf("save wide density: %d %+v", code, wide)
+	}
+	code, reloaded := doReq(http.MethodGet, "/api/preferences", "127.0.0.1:50000", nil, nil)
+	if code != http.StatusOK || reloaded["density"] != "wide" || reloaded["theme"] != "dark" {
+		t.Fatalf("reload wide density: %d %+v", code, reloaded)
+	}
+
 	// 3. Session permissions & send-permission-gate backend enforcement.
 	code, _ = doReq(http.MethodGet, "/api/session/permissions", "198.51.100.10:50000", nil, nil)
 	if code != http.StatusUnauthorized {

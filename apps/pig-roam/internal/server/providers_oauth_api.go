@@ -583,7 +583,23 @@ func deltaToPlainJSON(v delta.JsonValue) any {
 	}
 }
 
+const openCodeKey = "OPENCODE_API_KEY"
+
+func sharedProvider(id string) bool {
+	return id == "opencode" || id == "opencode-go"
+}
+
+func providerKeyNames(id string, held map[string]bool) []string {
+	if sharedProvider(id) && (held[providers.KeyVariable("opencode")] || held[providers.KeyVariable("opencode-go")]) {
+		return []string{providers.KeyVariable(id)}
+	}
+	return loginimport.APIKeyVariables(id)
+}
+
 func preferredAPIKeyVaultVar(providerID string) string {
+	if sharedProvider(providerID) {
+		return providers.KeyVariable(providerID)
+	}
 	envVars := loginimport.APIKeyVariables(providerID)
 	for _, k := range envVars {
 		if strings.HasSuffix(k, "_API_KEY") {
@@ -676,7 +692,7 @@ func (s *Server) handleProviderOAuthFlows(w http.ResponseWriter, r *http.Request
 			signedIn = true
 			source = "vault"
 		} else {
-			envVars := loginimport.APIKeyVariables(p.ProviderType)
+			envVars := providerKeyNames(p.ProviderType, vaultKeys)
 			for _, envKey := range envVars {
 				if vaultKeys[envKey] {
 					signedIn = true

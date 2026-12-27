@@ -4,6 +4,7 @@ package server
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"image/color"
 	"image/png"
@@ -159,6 +160,30 @@ func TestRunningPigFollowsTheChosenSprite(t *testing.T) {
 		}
 		if len(frames) != 4 {
 			t.Fatalf("%s has %d different frames, want 4", variant.ID, len(frames))
+		}
+	}
+}
+
+func TestInstallManifestIcons(t *testing.T) {
+	srv, err := New(Config{Host: "127.0.0.1", CWD: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(manifest, newLoopbackRequest(http.MethodGet, "/manifest.webmanifest", nil))
+	var app struct {
+		Display string
+		Icons   []struct{ Src string }
+	}
+	if err := json.Unmarshal(manifest.Body.Bytes(), &app); err != nil || app.Display != "standalone" || len(app.Icons) != 2 {
+		t.Fatalf("install manifest: %v %v", app, err)
+	}
+	for i, size := range []int{192, 512} {
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, newLoopbackRequest(http.MethodGet, app.Icons[i].Src, nil))
+		cfg, err := png.DecodeConfig(rec.Body)
+		if err != nil || cfg.Width != size || cfg.Height != size {
+			t.Fatalf("icon %d: %v %v", size, cfg, err)
 		}
 	}
 }

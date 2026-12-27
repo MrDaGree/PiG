@@ -381,6 +381,18 @@ func TestPluginStaticAssetsAndCSPSafeSkinCSS(t *testing.T) {
 		t.Fatalf("write LICENSE.txt: %v", err)
 	}
 
+	if err := os.WriteFile(filepath.Join(assetsDir, "styles.css"), []byte(".pg-tr-working {}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	css, err := client.Get(ts.URL + "/plugins/@pig-roam/demo-skin/assets/styles.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = css.Body.Close()
+	if css.StatusCode != http.StatusOK || css.Header.Get("Cache-Control") != "no-cache" {
+		t.Fatalf("plugin CSS must revalidate after rebuild: %d %q", css.StatusCode, css.Header.Get("Cache-Control"))
+	}
+
 	// Serve by scoped package name.
 	resp, err := client.Get(ts.URL + "/plugins/@pig-roam/demo-skin/assets/Inter.woff2")
 	if err != nil {

@@ -166,6 +166,8 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
       st.cwd,
       st.sessions,
       st.durableConversations,
+      st.backgroundJobs,
+      st.parkedSessionId,
       Boolean(st.streaming),
       st.activeDurableId,
       st.activeSessionId,
@@ -197,6 +199,13 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
       });
     }
 
+    const working = new Set<string>();
+    for (const job of st.backgroundJobs ?? []) {
+      if (job.status === "running" && job.conversationId) working.add(job.conversationId);
+    }
+    if (st.parkedSessionId) working.add(st.parkedSessionId);
+    const selected = st.activeDurableId || st.activeSessionId;
+    if (st.streaming && selected) working.add(selected);
     const seenSessions = new Set<string>();
     for (const conv of st.durableConversations || []) {
       if (!conv?.id) continue;
@@ -227,8 +236,8 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
         presence: {
           kind: "present",
           touchedAt: toIsoTime(conv.updatedAt || conv.createdAt),
-          working: Boolean(st.streaming && st.activeDurableId === conv.id),
-          mark: st.streaming && st.activeDurableId === conv.id ? "working" : "idle",
+          working: working.has(conv.id),
+          mark: working.has(conv.id) ? "working" : "idle",
         },
       });
     }
@@ -249,8 +258,8 @@ export function createRailStore(shell: CodingShellLike, cb: RailStoreCallbacks):
         presence: {
           kind: "present",
           touchedAt: sess.updatedAt,
-          working: Boolean(st.streaming && st.activeSessionId === sess.id),
-          mark: st.streaming && st.activeSessionId === sess.id ? "working" : "idle",
+          working: working.has(sess.id),
+          mark: working.has(sess.id) ? "working" : "idle",
         },
       });
     }

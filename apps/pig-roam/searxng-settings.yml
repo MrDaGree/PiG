@@ -1,0 +1,9 @@
+use_default_settings: true
+server:
+  base_url: http://searxng:8080/
+  secret_key: "eaac798f828a6973e9fbaca328f54efc281ece501993d4723a2e735fe76077b1"
+  limiter: false
+search:
+  formats:
+    - html
+    - json

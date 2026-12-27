@@ -1058,7 +1058,6 @@ export function renderSessionScreen(
   host: HTMLElement,
   shell: PiGRoamShell,
   store: OpenCodeStore,
-  termCtrl?: { isSupported(): boolean; mount(host: HTMLElement, shell: PiGRoamShell, store: OpenCodeStore): void }
 ): void {
   const st = shell.getState();
   const ui = store.get();
@@ -1176,17 +1175,6 @@ export function renderSessionScreen(
   reviewBtn.innerHTML = iconSvg("layout-right", 16);
   reviewBtn.onclick = () => store.set((p) => ({ sidePanelOpen: !p.sidePanelOpen }));
   hdrRight.appendChild(reviewBtn);
-  if (ui.terminalSupported && termCtrl?.isSupported()) {
-    const termBtn = document.createElement("button");
-    termBtn.type = "button";
-    termBtn.className = "oc-tb-btn";
-    termBtn.dataset.active = String(ui.bottomPanelOpen);
-    termBtn.setAttribute("aria-label", "Toggle terminal");
-    termBtn.title = "Toggle terminal (⌘J)";
-    termBtn.innerHTML = iconSvg("layout-bottom", 16);
-    termBtn.onclick = () => store.set((p) => ({ bottomPanelOpen: !p.bottomPanelOpen }));
-    hdrRight.appendChild(termBtn);
-  }
 
   hdr.append(hdrLeft, hdrRight);
 
@@ -1500,11 +1488,6 @@ export function renderSessionScreen(
   compRegion.className = "oc-composer-region";
   renderComposer(compRegion, shell, store);
   mainCol.appendChild(compRegion);
-  if (ui.bottomPanelOpen && ui.terminalSupported && termCtrl?.isSupported()) {
-    const termHost = document.createElement("div");
-    termCtrl.mount(termHost, shell, store);
-    mainCol.appendChild(termHost);
-  }
 
   split.appendChild(mainCol);
 

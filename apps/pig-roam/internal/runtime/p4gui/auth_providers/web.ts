@@ -137,7 +137,7 @@ export default defineFacet((host: FacetHost) => {
           if (!view) return undefined;
           const dispose = view.render(el, { shell: host.shell, state: host.shell.getState(), slot: view.slot, pluginName: view.pluginName });
           return () => dispose?.();
-        });
+        }, host.shell);
       },
     }),
   );

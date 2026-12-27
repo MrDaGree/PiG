@@ -57,6 +57,7 @@ function start(extra = [], prepare = () => {}, { at = "/", state = {}, matchMedi
     },
   }));
   const shell = createMockShell({
+    listSkins: () => [],
     state: { activeRoute: "home", activeSessionId: null, ...state },
     getViews: () => views.concat(extra),
     getChromeToolbarItems: () => [],
@@ -708,6 +709,16 @@ test("each column has a + that adds to it and a … that lists and closes its ta
   expect(bandsOf(root)).toEqual([["Chat"], ["Files"]]);
 });
 
+test("the add menu opens the paired Mac while usage remains in the composer", () => {
+  const panel = { id: "pig-roam.mac.inspector", title: "Mac", slot: "inspector", pluginName: "@pig-roam/gui-inspectors", render() {} };
+  const { action, key, root } = start([panel], undefined, { matchMedia: roomy });
+  key("2", true);
+  action("add-view").click();
+  expect(action("add-pig-roam.context.inspector")).toBeNull();
+  action("add-" + panel.id).click();
+  expect(root.querySelector("select").value).toBe(panel.id);
+});
+
 test("closing the side panel returns to the \"+\" that opened it", () => {
   const { action, key, root } = start([CHANGES_VIEW], undefined, { matchMedia: roomy });
   key("2", true);
@@ -929,4 +940,20 @@ test("a folder named like a mark of the address is a folder", () => {
   emit("session-loading");
   expect(root.querySelector('[data-roam-view="files-prompt-file"]').textContent).toBe("~plugins/~side/a.txt");
   expect(root.querySelector("[data-roam-panel]")).toBe(null);
+});
+
+test("Settings selects an installed skin and restores the default workspace", () => {
+  const { root, shell } = start();
+  const choices = [];
+  shell.listSkins = () => [{ id: "hermes.desktop", label: "Hermes Desktop" }];
+  shell.setActiveSkin = id => choices.push(id);
+  shell.setState({ activeRoute: "settings" });
+  const select = root.querySelector('[aria-label="Skin"]');
+  expect(select).toBeTruthy();
+  expect(select.textContent).toContain("Hermes Desktop");
+  for (const id of ["hermes.desktop", ""]) {
+    select.value = id;
+    select.dispatchEvent(new Event("change"));
+  }
+  expect(choices).toEqual(["hermes.desktop", null]);
 });

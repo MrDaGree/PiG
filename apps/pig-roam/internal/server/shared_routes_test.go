@@ -264,6 +264,10 @@ var openToPeople = map[string]string{
 	"/api/chat/pending":                       "chat: what its agent asks",
 	"/api/chat/respond":                       "chat: a member answers it",
 	"/api/attachments":                        "chat: the files of a member's message",
+	"/api/mac/connect":                        "public: authenticated separately by the Mac pairing key before upgrade",
+	"/manifest.webmanifest":                   "public: install assets",
+	"/roam-192.png":                           "public: install assets",
+	"/roam-512.png":                           "public: install assets",
 }
 
 func TestEveryRouteIsTheOwnersUnlessListed(t *testing.T) {

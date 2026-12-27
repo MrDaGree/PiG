@@ -56,6 +56,11 @@ export function renderPreferencesPanel(
   api: AuthProvidersApi,
   registry?: PreferenceViewsRegistry,
   mountView: MountView = () => undefined,
+  skins?: {
+    listSkins(): { id: string; label: string }[];
+    getActiveSkin(): { id: string } | null;
+    setActiveSkin(id: string | null): void;
+  },
 ): () => void {
   const t = preferencesMessages;
   let doc: PreferencesDoc;
@@ -162,8 +167,18 @@ export function renderPreferencesPanel(
       root,
       ...group(
         t.appearance,
+        ...(skins ? [pickRow({
+          label: t.skin,
+          value: skins.getActiveSkin()?.id ?? "",
+          options: [
+            { value: "", label: t.defaultSkin },
+            ...skins.listSkins().map(({ id, label }) => ({ value: id, label })),
+          ],
+          attrs: { "data-pref-skin": "" },
+          onPick: (id) => skins.setActiveSkin(id || null),
+        })] : []),
         pick(t.theme, "data-pref-theme", options("theme", ["system", "light", "dark"]), "theme"),
-        pick(t.density, "data-pref-density", options("density", ["comfortable", "compact"]), "density"),
+        pick(t.density, "data-pref-density", options("density", ["comfortable", "compact", "wide"]), "density"),
         part("gui-chrome-shell.text-size", t.textSize),
       ),
       ...group(t.languageAndRegion, pick(t.locale, "data-pref-locale", options("locale", ["system", "en", "de"]), "locale")),

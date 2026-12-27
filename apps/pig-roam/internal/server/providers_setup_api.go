@@ -68,7 +68,7 @@ func (s *Server) vaultKeys() map[string]bool {
 
 // agentKeys are the providers' keys the vault holds, as the environment of the agent, which reads each from its
 // variable. The vault's other secrets are not given to it.
-func (s *Server) agentKeys() []string {
+func (s *Server) agentKeys(model string) []string {
 	if s.cfg.Runtime == nil || s.agentDir() == "" {
 		return nil
 	}
@@ -84,7 +84,16 @@ func (s *Server) agentKeys() []string {
 		}
 	}
 	var env []string
-	for name := range s.vaultKeys() {
+	held := s.vaultKeys()
+	provider, _, _ := strings.Cut(model, "/")
+	if sharedProvider(provider) && held[providers.KeyVariable(provider)] {
+		key := providers.KeyVariable(provider)
+		if value, ok, err := s.cfg.Runtime.ResolveSecret(key); err == nil && ok && !strings.ContainsRune(value, 0) {
+			env = append(env, openCodeKey+"="+value)
+		}
+		delete(wanted, openCodeKey)
+	}
+	for name := range held {
 		if !wanted[name] {
 			continue
 		}
@@ -97,7 +106,18 @@ func (s *Server) agentKeys() []string {
 }
 
 func (s *Server) discoverModels() []fleet.ModelOption {
-	return fleet.DiscoverModelsWith(s.agentKeys(), s.cfg.BinDirs...)
+	// Pi reads one variable for both plans. Probe with a connected account
+	// and only offer the plans explicitly connected through Roam.
+	held := s.vaultKeys()
+	for _, id := range []string{"opencode-go", "opencode"} {
+		if held[providers.KeyVariable(id)] {
+			models := fleet.DiscoverModelsWith(s.agentKeys(id), s.cfg.BinDirs...)
+			return slices.DeleteFunc(slices.Clone(models), func(m fleet.ModelOption) bool {
+				return sharedProvider(m.Provider) && !held[providers.KeyVariable(m.Provider)]
+			})
+		}
+	}
+	return fleet.DiscoverModelsWith(s.agentKeys(""), s.cfg.BinDirs...)
 }
 
 // modelWait is how long a new session waits for the agent's list of models. Without one it starts with the agent's own.
@@ -165,7 +185,7 @@ func (s *Server) providerViews() ([]providerView, error) {
 		}
 		oauth := held[oauthCredVaultKey(p.ProviderType)]
 		stored, from := oauth, []string(nil)
-		for _, name := range loginimport.APIKeyVariables(p.ProviderType) {
+		for _, name := range providerKeyNames(p.ProviderType, held) {
 			switch {
 			case held[name]:
 				stored = true
@@ -397,7 +417,28 @@ func (s *Server) disconnectProvider(store *providers.SetupStore, id string) erro
 	if err != nil {
 		return err
 	}
-	held, names := s.vaultKeys(), append(loginimport.APIKeyVariables(id), oauthCredVaultKey(id), providers.KeyVariable(id))
+	held := s.vaultKeys()
+	names := append(loginimport.APIKeyVariables(id), oauthCredVaultKey(id), providers.KeyVariable(id))
+	// Older sign-ins have only the shared key. An explicit disconnect
+	// selects which plan to remove. Preserve the other before deleting it.
+	if sharedProvider(id) && held[openCodeKey] && !held[providers.KeyVariable(id)] {
+		other := "opencode-go"
+		if id == other {
+			other = "opencode"
+		}
+		if !held[providers.KeyVariable(other)] {
+			value, ok, err := s.cfg.Runtime.ResolveSecret(openCodeKey)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return errors.New("shared OpenCode key is unavailable")
+			}
+			if _, err := s.cfg.Runtime.SetSecret(providers.KeyVariable(other), value); err != nil {
+				return err
+			}
+		}
+	}
 	names = slices.DeleteFunc(names, func(name string) bool { return !held[name] })
 	if !setup.Kept || len(names) == 0 {
 		if err := store.Remove(id); err != nil {

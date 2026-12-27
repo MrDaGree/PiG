@@ -18,7 +18,7 @@ cp -R skins/hermes ~/.pig-roam/default/plugins/hermes
 pig-roam apply
 ```
 
-Then activate `hermes.desktop` in PiG Roam (or via `setActiveSkin("hermes.desktop")`).
+Reload PiG Roam and choose **Settings → Skin → Hermes Desktop**. If only **Default** appears, check that `pig-roam apply` loaded `@pig-roam/skin-hermes` in the running instance. To switch back, open the Hermes command palette (⌘K) and choose **Restore Default PiG Roam UI (clear skin)**.
 
 ## Known Gaps
 

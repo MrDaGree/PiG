@@ -73,3 +73,17 @@ test("the figures take the window of the model in use, and sum what each answer 
 	const fresh = conversationFigures({ messages: [], models, activeModel: "gone" });
 	expect([fresh.context, fresh.contextWindow, fresh.last, fresh.spent]).toEqual([0, null, undefined, undefined]);
 });
+
+test("the context meter shows window usage without a conversation inspector", () => {
+	installDOM();
+	const snapshot = conversationFigures({
+		contextUsage: { used: 120, window: 480 },
+		messages: [said("assistant", 10, { tokens, toolCalls: [{ name: "read" }] })],
+	});
+	const fig = createConversationFigures(snapshot);
+	fig.el.querySelector('[data-figure="context"]').click();
+	const detail = fig.el.querySelector('[data-figure-detail="context"]');
+	expect(detail.textContent).toContain("25% used");
+	expect(detail.textContent).not.toContain("Conversation");
+	expect(detail.querySelector("[data-context-conversation]")).toBeNull();
+});

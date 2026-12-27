@@ -11,11 +11,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
+	"github.com/Pi-in-Go/PiG/chord/delta"
 )
 
 // keyedPig lists a model of "box" while it holds that endpoint's key, and Anthropic's while it holds Anthropic's, as pig
@@ -25,6 +27,10 @@ if [ "$1" = "--list-models" ]; then
 echo 'provider  model  context  max-out  thinking  images'
 [ -n "$PIG_ROAM_KEY_BOX" ] && echo 'box  m1  128K  16.4K  no  no'
 [ -n "$ANTHROPIC_API_KEY" ] && echo 'anthropic  claude  200K  64K  yes  yes'
+if [ -n "$OPENCODE_API_KEY" ]; then
+  echo "opencode  zen-model  128K  16K  no  no"
+  echo "opencode-go  go-model  128K  16K  no  no"
+fi
 exit 0
 fi
 [ "$PIG_ROAM_KEY_BOX" = "sk-box-canary-1234567" ] && said="BOX_KEY_HERE"
@@ -193,5 +199,53 @@ func TestProviderSetupRefusesWithoutSayingValues(t *testing.T) {
 	}
 	if code, body := askSetup(t, h, "/api/providers/setup", nil); code != http.StatusOK || !strings.Contains(body, `"kept":true`) || !strings.Contains(body, `"kind":"set"`) {
 		t.Errorf("setup = %d %s", code, body)
+	}
+}
+
+func TestOpenCodeGoSignInDoesNotConnectZen(t *testing.T) {
+	t.Setenv("OPENCODE_API_KEY", "")
+	s, _ := setupProviderOAuthTestServer(t)
+	bin := t.TempDir()
+	s.cfg.BinDirs = []string{bin}
+	if err := os.WriteFile(filepath.Join(bin, "pig"), []byte(keyedPig), 0755); err != nil {
+		t.Fatal(err)
+	}
+	h := s.Handler()
+	for _, provider := range []string{"opencode-go", "opencode"} {
+		if err := s.persistProviderCredential(provider, delta.JsonObjectOf("type", "api_key", "key", "canary-"+provider)); err != nil {
+			t.Fatal(err)
+		}
+		_, body := askSetup(t, h, "/api/providers/setup", nil)
+		if !strings.Contains(body, `"id":"opencode-go"`) || strings.Contains(body, `"id":"opencode"`) != (provider == "opencode") {
+			t.Fatalf("unexpected providers %s", body)
+		}
+	}
+
+	for _, id := range []string{"opencode-go", "opencode"} {
+		if !slices.Contains(s.agentKeys(id+"/model"), "OPENCODE_API_KEY=canary-"+id) {
+			t.Fatalf("wrong key for %s", id)
+		}
+	}
+	if code, body := askSetup(t, h, "/api/providers/setup/disconnect", map[string]any{"provider": "opencode"}); code != http.StatusOK {
+		t.Fatalf("disconnect %d %s", code, body)
+	}
+	_, body := askSetup(t, h, "/api/models", nil)
+	if strings.Contains(body, "opencode/zen-model") || !strings.Contains(body, "opencode-go/go-model") {
+		t.Fatalf("models after disconnect: %s", body)
+	}
+}
+
+func TestDisconnectZenKeepsExistingSharedGoKey(t *testing.T) {
+	t.Setenv("OPENCODE_API_KEY", "")
+	h, rt, _ := setupProviderSetupServer(t)
+	if _, err := rt.SetSecret("OPENCODE_API_KEY", "old-canary"); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := askSetup(t, h, "/api/providers/setup/disconnect", map[string]any{"provider": "opencode"}); code != http.StatusOK {
+		t.Fatalf("disconnect %d %s", code, body)
+	}
+	_, body := askSetup(t, h, "/api/providers/setup", nil)
+	if !strings.Contains(body, `"id":"opencode-go"`) || strings.Contains(body, `"id":"opencode"`) {
+		t.Fatalf("unexpected providers %s", body)
 	}
 }

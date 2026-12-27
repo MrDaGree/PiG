@@ -1,0 +1,5 @@
+dist
+.git
+.env*
+**/node_modules
+cmd/pig-roam-desktop

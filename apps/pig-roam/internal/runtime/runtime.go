@@ -428,6 +428,9 @@ func Start(ctx context.Context, opts Options) (*Runtime, error) {
 	if err := SeedOpsP4Plugins(builtinDir); err != nil {
 		return nil, fmt.Errorf("seed ops p4 plugins: %w", err)
 	}
+	if err := seedImageSkin(builtinDir, userPluginsDir); err != nil {
+		return nil, fmt.Errorf("install image skin: %w", err)
+	}
 	if err := SeedP4GUIPlugins(builtinDir); err != nil {
 		return nil, fmt.Errorf("seed p4 gui plugins: %w", err)
 	}

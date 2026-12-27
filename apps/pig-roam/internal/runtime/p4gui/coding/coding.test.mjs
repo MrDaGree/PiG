@@ -209,6 +209,28 @@ describe("@pig-roam/gui-coding DOM components", () => {
     assert.equal(links[0].getAttribute("href"), "/plugins/@pig-roam/gui-coding/assets/styles.css");
   });
 
+  it("keeps the transcript spinner on its running chat across selection and completion", () => {
+    const { shell } = makeRichShell({ activeDurableId: "conv-1", streaming: true });
+    const store = createRailStore(shell, { onChange() {}, onSelectTarget() {}, onOpenSettings() {} });
+    store.model.toggle("/workspace/alpha", true);
+    const marks = () => {
+      const nav = renderRailView({ model: store.model, onDialog() {} });
+      return nav.querySelectorAll("[data-transcript-working]").map(mark => {
+        assert.equal(mark.className, "pg-tr-working");
+        assert.equal(mark.getAttribute("aria-hidden"), "true");
+        return mark.closest(".pgc-rail-line").textContent;
+      });
+    };
+    assert.deepEqual(marks(), ["Fix parser"]);
+    shell.setState({ activeDurableId: "conv-3", streaming: false, parkedSessionId: "conv-1" });
+    assert.deepEqual(marks(), ["Fix parser"]);
+    shell.setState({ parkedSessionId: null,
+      backgroundJobs: [{ conversationId: "conv-1", status: "running" }] });
+    assert.deepEqual(marks(), ["Fix parser"]);
+    shell.setState({ backgroundJobs: [{ conversationId: "conv-1", status: "done" }] });
+    assert.deepEqual(marks(), []);
+  });
+
   it("shows and sorts saved conversations by the milliseconds the server gives them", () => {
     const now = Date.now();
     const { shell } = makeRichShell({

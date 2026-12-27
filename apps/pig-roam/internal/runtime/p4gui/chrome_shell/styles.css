@@ -1117,6 +1117,7 @@ html[data-color-scheme="light"] { color-scheme: light; }
   line-height: 1.35;
   cursor: pointer;
   -webkit-app-region: no-drag;
+  --app-region: no-drag;
 }
 
 .roam-button:disabled { cursor: default; opacity: .55; }
@@ -1147,7 +1148,7 @@ html[data-color-scheme="light"] { color-scheme: light; }
 .roam-header [data-roam-action="drawer"], .roam-toolbar:empty, .roam-frame:not([data-route="home"]) .roam-header [data-pig-roam-brand] { display: none; }
 .roam-frame :is(button, input, select, textarea) { -webkit-tap-highlight-color: transparent; }
 .roam-title { flex: 1; min-width: 0; margin-inline: .5rem; font-weight: 600; color: var(--text); white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-.roam-toolbar { max-width: 40%; overflow: auto; scrollbar-width: none; -webkit-app-region: no-drag; }
+.roam-toolbar { max-width: 40%; overflow: auto; scrollbar-width: none; -webkit-app-region: no-drag; --app-region: no-drag; }
 .roam-end { margin-inline-start: auto; flex-shrink: 0; }
 .roam-end [data-roam-action="me"] { color: color-mix(in srgb, var(--accent) 75%, var(--text)); font-size: 1rem; padding-inline: .5rem; }
 .roam-me-name { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1163,7 +1164,7 @@ html[data-color-scheme="light"] { color-scheme: light; }
 .roam-tab-list:not(:has(:focus-visible)):is([data-cut-start], [data-cut-end]) { mask-image: linear-gradient(to right, transparent, #000 var(--cut-start, 0px), #000 calc(100% - var(--cut-end, 0px)), transparent); }
 .roam-tab-list[data-cut-start] { --cut-start: 1.5rem; }
 .roam-tab-list[data-cut-end] { --cut-end: 1.5rem; }
-.roam-tab { position: relative; display: flex; flex: none; align-items: center; min-width: 60px; max-width: 15rem; height: var(--tab-height, 2.25rem); color: var(--text-muted); -webkit-app-region: no-drag; }
+.roam-tab { position: relative; display: flex; flex: none; align-items: center; min-width: 60px; max-width: 15rem; height: var(--tab-height, 2.25rem); color: var(--text-muted); -webkit-app-region: no-drag; --app-region: no-drag; }
 .roam-tab::before { content: ""; position: absolute; inset: 0; border: 0 solid var(--border); border-block-start-width: 1px; border-inline-end-width: 1px; pointer-events: none; }
 .roam-tab[data-active] { background: var(--bg); }
 .roam-band[data-focused] .roam-tab[data-active] { color: var(--text); }
@@ -1179,7 +1180,7 @@ html[data-color-scheme="light"] { color-scheme: light; }
 .roam-tab > .roam-icon:enabled:hover { background: var(--bg-hover); }
 @media (hover: hover) { .roam-tab:not([data-active], :hover, :focus-within) > .roam-icon { opacity: 0; pointer-events: none; } }
 .roam-insert { flex: none; align-self: center; width: 2px; height: 1.25rem; border-radius: 1px; background: var(--text-muted); }
-.roam-add { position: relative; flex: none; align-self: center; margin-inline-start: .25rem; -webkit-app-region: no-drag; }
+.roam-add { position: relative; flex: none; align-self: center; margin-inline-start: .25rem; -webkit-app-region: no-drag; --app-region: no-drag; }
 .roam-dots { margin-inline: auto .25rem; }
 .roam-dots > .roam-icon svg { stroke-width: 3; }
 .roam-menu-spot { position: fixed; top: var(--at-y); left: var(--at-x); z-index: 3; }
@@ -1250,6 +1251,7 @@ html[data-color-scheme="light"] { color-scheme: light; }
     padding-top: calc(var(--roam-top) - 2.25rem);
     app-region: drag;
     -webkit-app-region: drag;
+    --app-region: drag;
   }
   /* What ends the row stands over the last band. */
   .roam-frame[data-route="coding"][data-bands="up"]:has(.roam-tabs) .roam-header { z-index: 2; background: transparent; border-color: transparent; pointer-events: none; app-region: none; -webkit-app-region: none; }
@@ -1310,6 +1312,8 @@ html[data-color-scheme="light"] { color-scheme: light; }
     position: absolute;
     top: 0;
     inset-inline-end: 100%;
+    pointer-events: auto;
+    --app-region: drag;
     width: var(--roam-rail);
     height: var(--roam-native);
   }
@@ -1344,7 +1348,7 @@ html[data-color-scheme="light"] { color-scheme: light; }
 
 /* What plugins add beside the page: as tall as it is, up to a part of the window. */
 .roam-slot, .pgc-slot { flex: none; min-width: 0; max-height: 40dvh; overflow: auto; overscroll-behavior: contain; }
-.roam-header > .roam-slot { flex: 0 1 auto; display: flex; align-items: center; max-width: 40%; max-height: 100%; -webkit-app-region: no-drag; }
+.roam-header > .roam-slot { flex: 0 1 auto; display: flex; align-items: center; max-width: 40%; max-height: 100%; -webkit-app-region: no-drag; --app-region: no-drag; }
 
 .roam-inspector {
   display: flex;
@@ -1503,6 +1507,7 @@ html[data-color-scheme="light"] { color-scheme: light; }
 .roam-view .pgc-first-login ~ form .pgc-start-send { color: var(--text-muted); }
 .roam-view .pgc-model-select, .roam-view .pg-tr-textarea { min-width: 0; }
 .roam-view .pg-tr-composer > * { width: min(100%, 52rem); margin-inline: auto; }
+:root[data-density="wide"] .roam-view .pg-tr-composer > * { width: 100%; margin-inline: 0; }
 .roam-view .pg-tr-composer { background: var(--bg); border-top: 0; padding-bottom: 13px; }
 .roam-view .pg-tr-composer-box { background: var(--bg-elev); }
 .roam-view .pg-tr-composer-box:focus-within { border-color: var(--border-strong); }
@@ -1755,3 +1760,9 @@ html[data-color-scheme="light"] { color-scheme: light; }
 .pig-egg p { position: absolute; inset: auto 0 max(24px, env(safe-area-inset-bottom)); margin: 0; text-align: center; font-size: 13px; }
 .pig-egg kbd { font: inherit; color: var(--text); }
 .pig-egg-away { visibility: hidden; }
+
+/* Product extension: readable device instructions in the side panel and phone sheet. */
+.roam-mac-pairing { margin-block: 1rem; overflow-wrap: anywhere; }
+.roam-mac-pairing summary { cursor: pointer; }
+.roam-mac-pairing li { margin-block: .5rem; }
+.roam-mac-example { font-size: .8125rem; white-space: pre-wrap; user-select: text; }

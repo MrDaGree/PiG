@@ -481,6 +481,9 @@ export function mountFrame(container: HTMLElement, { shell }: ViewContext, prefe
     closePanel();
     openMenu("Add a view", [
       ...addable.filter((p) => !groupOf(area.tree, p.id) && (p !== panes[5] || find(p.id))).map((p) => button(`add-${p.action}`, p.label, () => selectPane(p, { group }), p.action as Glyph)),
+      // Product extension: make the installed chat inspectors reachable from the touch menu.
+      ...tools.filter((v) => v.id === "pig-roam.mac.inspector").map((v) =>
+        button("add-" + v.id, v.title, () => { closeMenu(); addedFrom = trigger; showInspector(v.id); }, "inspector")),
       button("inspector", "Side panel", () => { closeMenu(); addedFrom = trigger; toggleInspector(); }, "inspector"),
     ], place, trigger);
   }
@@ -524,6 +527,16 @@ export function mountFrame(container: HTMLElement, { shell }: ViewContext, prefe
   function settings() {
     if (!owns()) return account();
     const body = sheet("settings", "Settings", undefined, ["settings"]);
+    const skin = el("select", { className: "pg-cs-select", attrs: { "aria-label": "Skin" } });
+    skin.append(el("option", { text: "Default", attrs: { value: "" } }));
+    for (const { id, label } of shell.listSkins()) {
+      skin.append(el("option", { text: label, attrs: { value: id } }));
+    }
+    skin.value = shell.getState().activeSkin ?? "";
+    skin.addEventListener("change", () => shell.setActiveSkin(skin.value || null));
+    const field = el("label", { className: "pg-cs-field" });
+    field.append(el("span", { text: "Skin" }), skin);
+    body.append(field);
     body.append(
       button("keys", "Providers & API keys", () => openView(PROVIDERS), "keys"),
       button("sign-ins", "My sign-ins", () => openView("gui-auth-sign-ins"), "me"),

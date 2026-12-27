@@ -1,0 +1,47 @@
+services:
+  coordinator:
+    build:
+      context: .
+      args:
+        PIG_ROAM_SKIN: ${PIG_ROAM_SKIN:-default}
+    init: true
+    restart: unless-stopped
+    environment:
+      PIG_ROAM_PAIR_KEY: ${PIG_ROAM_PAIR_KEY:-}
+      PIG_ROAM_PUBLIC_URL: ${PIG_ROAM_PUBLIC_URL:?Set the public HTTPS origin}
+    ports:
+      - "127.0.0.1:8799:8799"
+    volumes:
+      - home:/home/roam
+      - workspace:/workspace
+      # Machine-level mcp.json; bind-mounted so agents reach the compose network.
+      - ${HOME}/.pig-roam/mcp.json:/home/roam/.pig-roam/mcp.json:ro
+
+  # SearXNG meta-search; JSON API is what agents query through the MCP bridge.
+  searxng:
+    image: searxng/searxng:latest
+    restart: unless-stopped
+    environment:
+      SEARXNG_BASE_URL: http://searxng:8080/
+    volumes:
+      - ./searxng-settings.yml:/etc/searxng/settings.yml:ro
+    ports:
+      - "127.0.0.1:8888:8080"
+    security_opt:
+      - no-new-privileges:true
+
+  # Headless chromium (CDP) agents use through the playwright MCP bridge.
+  chromium:
+    image: ghcr.io/browserless/chromium:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      TIMEOUT: ${CHROMIUM_TIMEOUT:-300000}
+      CONCURRENT: ${CHROMIUM_CONCURRENT:-4}
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  home:
+  workspace:

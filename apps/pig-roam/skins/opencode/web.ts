@@ -118,6 +118,20 @@ function closeTab(store: OpenCodeStore, tabId: string): void {
   });
 }
 
+function terminalButton(store: OpenCodeStore, sidebar: boolean): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = sidebar ? "oc-sidebar-action" : "oc-tb-btn";
+  button.dataset.active = String(store.get().bottomPanelOpen);
+  button.setAttribute("aria-label", "Toggle terminal");
+  button.setAttribute("aria-pressed", button.dataset.active);
+  button.title = "Toggle terminal (⌘/Ctrl+J)";
+  button.innerHTML = iconSvg("layout-bottom", 16);
+  if (sidebar) button.appendChild(document.createElement("span")).textContent = "Terminal";
+  button.onclick = () => store.set((p) => ({ bottomPanelOpen: !p.bottomPanelOpen }));
+  return button;
+}
+
 function renderChrome(el: HTMLElement, shell: PiGRoamShell, store: OpenCodeStore): void {
   const st = shell.getState();
   const ui = store.get();
@@ -250,6 +264,7 @@ function renderChrome(el: HTMLElement, shell: PiGRoamShell, store: OpenCodeStore
   themeBtn.title = "Toggle color scheme";
   themeBtn.innerHTML = iconSvg("appearance", 15);
   themeBtn.onclick = () => shell.toggleTheme();
+  if (ui.terminalSupported) right.appendChild(terminalButton(store, false));
   right.appendChild(themeBtn);
 
   const setBtn = document.createElement("button");
@@ -402,6 +417,7 @@ function renderVerticalSidebar(
   setBtn.dataset.active = String(ui.view === "settings");
   setBtn.innerHTML = `${iconSvg("settings-gear", 15)}<span>Settings</span>`;
   setBtn.onclick = () => store.set({ view: "settings" });
+  if (ui.terminalSupported) footer.appendChild(terminalButton(store, true));
   footer.appendChild(setBtn);
   aside.appendChild(footer);
 
@@ -467,10 +483,15 @@ function renderLayout(el: HTMLElement, shell: PiGRoamShell, store: OpenCodeStore
   } else if (ui.view === "settings") {
     renderSettingsScreen(panel, shell, store);
   } else {
-    renderSessionScreen(panel, shell, store, termCtrl);
+    renderSessionScreen(panel, shell, store);
   }
 
   mainHost.appendChild(panel);
+  if (ui.bottomPanelOpen && ui.terminalSupported) {
+    const terminal = document.createElement("div");
+    mainHost.appendChild(terminal);
+    termCtrl.mount(terminal, shell, store);
+  }
   el.appendChild(mainHost);
 
   renderCommandPalette(

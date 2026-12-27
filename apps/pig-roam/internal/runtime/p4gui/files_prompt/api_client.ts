@@ -431,7 +431,7 @@ export async function fetchPreferences(shell: ShellLike): Promise<PreferencesDoc
   return {
     version: Number(res?.version ?? 1),
     theme: res?.theme === "light" || res?.theme === "dark" ? res.theme : "system",
-    density: res?.density === "compact" ? "compact" : "comfortable",
+    density: res?.density === "compact" || res?.density === "wide" ? res.density : "comfortable",
     locale: res?.locale === "de" || res?.locale === "system" ? res.locale : "en",
     notifications: {
       desktop: Boolean(res?.notifications?.desktop),

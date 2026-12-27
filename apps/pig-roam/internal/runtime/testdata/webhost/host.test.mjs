@@ -1193,3 +1193,54 @@ test("pluginlib tears down DOM and running instance when emptied, avoids duplica
     globalThis.WebSocket = prevWS;
   }
 });
+
+test("switching to an idle durable chat frees the composer and stream for another run", async () => {
+  const w = createWorld({ routes: {
+    "/api/durable/conversations": { conversations: [{ id: "a" }, { id: "b" }] },
+    "/api/durable/conversations/b/entries": { entries: [], live: { queued: [], rev: 1 } },
+  } });
+  w.shell.setState({ activeSessionId: "a", activeDurableId: "a" });
+  void w.shell.sendPrompt("first");
+  const req = w.open("/api/chat/stream")[0];
+  req.respond(new Response(new ReadableStream({}), { headers: { "X-Pig-Roam-Run-ID": "first" } }));
+  await settle();
+  await w.shell.selectDurableConversation("b");
+  assert.equal(w.state().streaming, false);
+  assert.equal(w.state().activeRunId, null);
+  void w.shell.sendPrompt("second");
+  assert.equal(w.state().streaming, true);
+  assert.equal(req.init.signal.aborted, true);
+  assert.equal(w.state().messages[0].content, "second");
+  assert.equal(w.open("/api/chat/stream").length, 1);
+});
+
+test("the Mac inspector starts a chat with no project or a named checkout, without a coordinator cwd", async () => {
+  const w = createWorld();
+  const { default: core } = await import(process.env.ROAM_INSPECTORS);
+  load(w, "@pig-roam/gui-inspectors", "1", core.setup);
+  const view = w.shell.getViews("inspector").find(v => v.id === "pig-roam.mac.inspector");
+  const el = document.createElement("div");
+  w.shell.setState({ cwd: "/workspace" });
+  const dispose = view.render(el, { shell: w.shell, state: w.state() });
+  w.open("/api/mac/projects")[0].json({ paired: true, online: true, projects: ["design"] });
+  await settle(3);
+  assert.match(el.textContent, /How to connect a Mac/);
+  assert.match(el.textContent, /PIG_ROAM_PAIR_KEY/);
+  assert.match(el.textContent, /worker .*mac.json/);
+  const picker = el.querySelector("select");
+  const start = el.querySelector("button");
+  assert.equal(start.disabled, false);
+  assert.match(picker.textContent, /No project/);
+  for (const project of ["", "design"]) {
+    picker.value = project;
+    const created = start.onclick();
+    const post = w.open("/api/durable/conversations").find(r => r.init.method === "POST");
+    const body = JSON.parse(post.init.body);
+    assert.deepEqual(body.mac, { project });
+    assert.equal(body.cwd, undefined);
+    post.json({ error: "Mac offline" }, 409);
+    await created;
+    assert.match(el.textContent, /Mac offline/);
+  }
+  dispose();
+});

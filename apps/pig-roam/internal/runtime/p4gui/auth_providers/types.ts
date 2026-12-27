@@ -237,7 +237,7 @@ export interface NotificationPrefs {
 export interface PreferencesDoc {
   readonly version: number;
   readonly theme: "system" | "light" | "dark";
-  readonly density: "comfortable" | "compact";
+  readonly density: "comfortable" | "compact" | "wide";
   readonly locale: string;
   readonly notifications: NotificationPrefs;
   readonly updatedAt?: string;

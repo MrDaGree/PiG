@@ -28,8 +28,16 @@ const (
 	defaultDurableEntryLimit = 500
 )
 
-// DurableConversationSummary is the JSON summary of one Durable conversation in durable.sqlite.
+// PairedDestination binds a conversation to one desktop and its private session.
+type PairedDestination struct {
+	Machine string
+	Project string
+	Session string
+}
+
+// DurableConversationSummary is the JSON summary of a durable conversation.
 type DurableConversationSummary struct {
+	MacTarget   string `json:"macTarget,omitempty"`
 	ID          string `json:"id"`
 	ParentID    string `json:"parentId,omitempty"`
 	ForkEntryID string `json:"forkEntryId,omitempty"`
@@ -195,6 +203,15 @@ func (r *Runtime) CreateDurableConversation(ctx context.Context, title, cwd stri
 // CreateDurableConversationIn is CreateDurableConversation for a session of the project at folder project, which may work in
 // another folder cwd.
 func (r *Runtime) CreateDurableConversationIn(ctx context.Context, title, cwd, project string) (DurableConversationSummary, error) {
+	return r.createConversationIn(ctx, title, cwd, project, PairedDestination{})
+}
+
+// CreatePairedChat records a Mac destination in the first entry, before any prompt can run.
+func (r *Runtime) CreatePairedChat(ctx context.Context, title, cwd string, dest PairedDestination) (DurableConversationSummary, error) {
+	return r.createConversationIn(ctx, title, cwd, "", dest)
+}
+
+func (r *Runtime) createConversationIn(ctx context.Context, title, cwd, project string, dest PairedDestination) (DurableConversationSummary, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -210,8 +227,11 @@ func (r *Runtime) CreateDurableConversationIn(ctx context.Context, title, cwd, p
 	opts := durableharness.ConversationCreateOptions{
 		Ownership: durable.ConversationOwnership{Kind: durable.ConversationOwnerless},
 	}
-	if title != "" || cwd != "" {
+	if title != "" || cwd != "" || dest.Machine != "" {
 		meta := map[string]any{"createdAt": nowMs}
+		if dest.Machine != "" {
+			meta["paired"] = map[string]any{"Machine": dest.Machine, "Project": dest.Project, "Session": dest.Session}
+		}
 		if title != "" {
 			meta["title"] = title
 		}
@@ -587,6 +607,13 @@ func (r *Runtime) ForkDurableConversation(ctx context.Context, convID, entryID s
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	// A branch must never reuse the Mac's live JSONL file or silently change hosts.
+	if dest, err := r.PairedChat(ctx, convID); err != nil {
+		return DurableConversationSummary{}, err
+	} else if dest.Machine != "" {
+		return DurableConversationSummary{}, errors.New("start a new Mac chat instead of branching this Mac session")
+	}
+
 	h, _, err := r.durableHandles()
 	if err != nil {
 		return DurableConversationSummary{}, err
@@ -632,6 +659,13 @@ func (r *Runtime) RewindDurableConversation(ctx context.Context, convID, entryID
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	// A branch must never reuse the Mac's live JSONL file or silently change hosts.
+	if dest, err := r.PairedChat(ctx, convID); err != nil {
+		return DurableConversationSummary{}, err
+	} else if dest.Machine != "" {
+		return DurableConversationSummary{}, errors.New("start a new Mac chat instead of branching this Mac session")
+	}
+
 	h, storage, err := r.durableHandles()
 	if err != nil {
 		return DurableConversationSummary{}, err
@@ -1106,6 +1140,9 @@ func (r *Runtime) buildDurableConversationSummary(ctx context.Context, h durable
 	summary.Archived = facts.archived
 	summary.Pinned = facts.pinned
 	summary.CWD = facts.cwd
+	if facts.paired.Machine != "" {
+		summary.MacTarget = "Mac · " + cmp.Or(facts.paired.Project, "No project")
+	}
 	summary.Model = facts.model
 	summary.Project = facts.project
 	summary.Scratch = r.InScratch(facts.cwd)
@@ -1123,6 +1160,7 @@ func (r *Runtime) buildDurableConversationSummary(ctx context.Context, h durable
 // conversationFacts is what a summary takes from a conversation's entries. The latest title, folder, model and marks win, and
 // they may be as old as the conversation.
 type conversationFacts struct {
+	paired                           PairedDestination
 	last                             durable.EntryId // the newest entry read
 	count                            int
 	title, cwd, model, firstUserText string
@@ -1135,6 +1173,9 @@ func (f *conversationFacts) add(entry durable.EntryRecord) {
 	f.last = entry.Id
 	if entry.Kind == durableMetaEntryKind {
 		meta := extractDurableMeta(entry.Data)
+		if meta.Paired.Machine != "" {
+			f.paired = meta.Paired
+		}
 		f.title = cmp.Or(meta.Title, f.title)
 		f.cwd = cmp.Or(meta.CWD, f.cwd)
 		f.model = cmp.Or(meta.Model, f.model)
@@ -1391,15 +1432,16 @@ func extractSystemContentText(content ai.SystemContent) string {
 }
 
 type durableMetaPayload struct {
-	Title     string `json:"title"`
-	CWD       string `json:"cwd"`
-	Model     string `json:"model"`
-	Project   string `json:"project"`
-	CreatedAt int64  `json:"createdAt"`
-	UpdatedAt int64  `json:"updatedAt"`
-	Deleted   *bool  `json:"deleted"`
-	Archived  *bool  `json:"archived"`
-	Pinned    *bool  `json:"pinned"`
+	Paired    PairedDestination `json:"paired"`
+	Title     string            `json:"title"`
+	CWD       string            `json:"cwd"`
+	Model     string            `json:"model"`
+	Project   string            `json:"project"`
+	CreatedAt int64             `json:"createdAt"`
+	UpdatedAt int64             `json:"updatedAt"`
+	Deleted   *bool             `json:"deleted"`
+	Archived  *bool             `json:"archived"`
+	Pinned    *bool             `json:"pinned"`
 	// RestoredFrom is the origin of a conversation that came out of a backup.
 	RestoredFrom string `json:"restoredFrom"`
 }
@@ -1453,4 +1495,25 @@ func truncateDurableTitle(s string) string {
 		return s
 	}
 	return strings.TrimSpace(string(runes[:maxDurableTitleRunes])) + "…"
+}
+
+// PairedChat reads the execution target from durable state, never from a prompt.
+func (r *Runtime) PairedChat(ctx context.Context, id string) (PairedDestination, error) {
+	h, _, err := r.durableHandles()
+	if err != nil {
+		return PairedDestination{}, err
+	}
+	key, err := parseDurableConversationID(id)
+	if err != nil {
+		return PairedDestination{}, err
+	}
+	conv, err := h.Conversation(ctx, key)
+	if err != nil {
+		return PairedDestination{}, err
+	}
+	if conv == nil {
+		return PairedDestination{}, errors.New("conversation unavailable")
+	}
+	f, err := r.conversationFacts(ctx, conv)
+	return f.paired, err
 }

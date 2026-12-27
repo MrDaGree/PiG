@@ -583,9 +583,22 @@ describe("model picker, search, provider settings & preferences", () => {
         };
       },
     });
-    renderPreferencesPanel(host, createAuthProvidersApi(shell), reg);
+    const choices = [];
+    renderPreferencesPanel(host, createAuthProvidersApi(shell), reg, undefined, {
+      listSkins: () => [{ id: "hermes.desktop", label: "Hermes Desktop" }],
+      getActiveSkin: () => ({ id: "hermes.desktop" }),
+      setActiveSkin: id => choices.push(id),
+    });
     await flush();
 
+    const skin = host.querySelector("[data-pref-skin]");
+    expect(skin.value).toBe("hermes.desktop");
+    expect([...skin.children].map(o => o.textContent)).toEqual(["Default", "Hermes Desktop"]);
+    for (const value of ["", "hermes.desktop"]) {
+      skin.value = value;
+      skin.dispatchEvent(new Event("change"));
+    }
+    expect(choices).toEqual([null, "hermes.desktop"]);
     const themeSel = host.querySelector("[data-pref-theme]");
     themeSel.value = "light";
     themeSel.dispatchEvent(new Event("change"));
@@ -604,8 +617,13 @@ describe("model picker, search, provider settings & preferences", () => {
     await flush();
     expect(patches).toEqual(["light"]);
 
-    failSave = true;
     const densSel = host.querySelector("[data-pref-density]");
+    expect([...densSel.children].map(o => o.textContent)).toContain("Wide");
+    densSel.value = "wide";
+    densSel.dispatchEvent(new Event("change"));
+    await flush();
+    expect(densSel.value).toBe("wide");
+    failSave = true;
     densSel.value = "compact";
     densSel.dispatchEvent(new Event("change"));
     await flush();

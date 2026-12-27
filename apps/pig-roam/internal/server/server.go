@@ -40,6 +40,7 @@ var staticFS embed.FS
 
 // Config configures the PiG Roam HTTP server.
 type Config struct {
+	PairKey             string
 	Host                string
 	Port                int
 	PublicURL           string
@@ -58,6 +59,7 @@ type Config struct {
 
 // Server serves the PiG Roam multi-harness web UI and REST/SSE API.
 type Server struct {
+	mac       pairedMac
 	cfg       Config
 	runner    *harness.Runner
 	terminals *terminalManager
@@ -65,34 +67,34 @@ type Server struct {
 	routes    []RegisteredRoute
 	http      *http.Server
 
-	cwdMu         sync.RWMutex
-	activeCWD     string
-	proxyMu       sync.Mutex
-	proxyURL      string
-	chordProxy    *httputil.ReverseProxy
-	extrasOnce    sync.Once
-	extras        *skinExtrasState
-	startedAt     time.Time
-	chatLines     chatLines
-	batchOnce     sync.Once
-	batch         *shellBatchState
-	fallbackReqMu sync.Mutex
-	fallbackReq   *runtime.RequestStore
-	bgRunsWg      sync.WaitGroup
-	convOnce      sync.Once
-	convSessions  *conversationSessions
-	life          context.Context // done once Shutdown begins
-	endLife       context.CancelFunc
-	tunnels       portTunnels
+	cwdMu            sync.RWMutex
+	activeCWD        string
+	proxyMu          sync.Mutex
+	proxyURL         string
+	chordProxy       *httputil.ReverseProxy
+	extrasOnce       sync.Once
+	extras           *skinExtrasState
+	startedAt        time.Time
+	chatLines        chatLines
+	batchOnce        sync.Once
+	batch            *shellBatchState
+	fallbackReqMu    sync.Mutex
+	fallbackReq      *runtime.RequestStore
+	bgRunsWg         sync.WaitGroup
+	convOnce         sync.Once
+	convSessions     *conversationSessions
+	life             context.Context // done once Shutdown begins
+	endLife          context.CancelFunc
+	tunnels          portTunnels
 	updates          *updates      // nil where newer versions are not looked for
 	codeColors       chan struct{} // owner places for coloring code
 	codeColorsShared chan struct{} // non-owner place for coloring code
-	startMu       sync.Mutex    // orders startRun against Shutdown
-	unusedMu      sync.Mutex
-	unused        map[net.Conn]struct{} // connected, nothing sent yet
-	gzipped       gzipCache
-	a2aRuns       a2aDeliveries
-	mcpChecks     mcpChecks
+	startMu          sync.Mutex    // orders startRun against Shutdown
+	unusedMu         sync.Mutex
+	unused           map[net.Conn]struct{} // connected, nothing sent yet
+	gzipped          gzipCache
+	a2aRuns          a2aDeliveries
+	mcpChecks        mcpChecks
 }
 
 // ValidateBind checks that non-loopback binds are rejected unless AllowRemote is true.
@@ -155,11 +157,11 @@ func New(cfg Config) (*Server, error) {
 	}
 	cfg.CWD = resolvedFolder(cfg.CWD)
 	s := &Server{
-		cfg:        cfg,
-		activeCWD:  cfg.CWD,
-		runner:     harness.NewRunner(),
-		terminals:  newTerminalManager(defaultMaxTerminals),
-		mux:        http.NewServeMux(),
+		cfg:              cfg,
+		activeCWD:        cfg.CWD,
+		runner:           harness.NewRunner(),
+		terminals:        newTerminalManager(defaultMaxTerminals),
+		mux:              http.NewServeMux(),
 		startedAt:        time.Now(),
 		codeColors:       make(chan struct{}, 4),
 		codeColorsShared: make(chan struct{}, 1),
@@ -376,6 +378,8 @@ func (s *Server) RegisteredRoutes() []RegisteredRoute {
 func (s *Server) registerRoutes() {
 	// Public shell, static bundle/asset, health, and sign-in/sign-out routes.
 	s.registerRoute("/", AudiencePublic, s.handleIndex)
+	s.registerRoute("/api/mac/connect", AudiencePublic, s.handleMacConnect)
+	s.registerRoute("/api/mac/projects", AudienceOwner, s.handleMacProjects)
 	s.registerRoute("/classic", AudiencePublic, s.handleClassicIndex)
 	s.registerRoute("/classic.css", AudiencePublic, s.handleClassicCSS)
 	for _, script := range []string{"/classic.js", "/terminal-input.js", "/terminal-screen.js", "/terminal-pane.js"} {
@@ -387,6 +391,9 @@ func (s *Server) registerRoutes() {
 	s.registerRoute("/_chord/web/", AudiencePublic, s.handleChordWebBundle)
 	s.registerRoute("/tokens.css", AudiencePublic, s.handleThemeCSS)
 	s.registerRoute("/fonts/inter/", AudiencePublic, s.handleChordWebAsset)
+	s.registerRoute("/manifest.webmanifest", AudiencePublic, s.handleManifest)
+	s.registerRoute("/roam-192.png", AudiencePublic, s.handleSmallIcon)
+	s.registerRoute("/roam-512.png", AudiencePublic, s.handleLargeIcon)
 	s.registerRoute("/logo.png", AudiencePublic, s.handleLogo)
 	s.registerRoute("/fonts/", AudiencePublic, s.handleFont)
 	s.registerRoute("/plugins/", AudiencePublic, s.handlePluginAsset)
@@ -643,6 +650,9 @@ func rewriteChordProxyCSP(csp, targetStr string) string {
 	wsTarget := strings.Replace(targetStr, "http", "ws", 1)
 	csp = strings.ReplaceAll(csp, " "+wsTarget, "")
 	csp = strings.ReplaceAll(csp, wsTarget, "")
+	if !strings.Contains(csp, "manifest-src") {
+		csp += "; manifest-src 'self'"
+	}
 	return csp
 }
 
@@ -1436,6 +1446,9 @@ func (s *Server) handleDurableConversations(w http.ResponseWriter, r *http.Reque
 			CWD   string `json:"cwd"`
 			// Scratch asks for an empty folder of its own: a chat without a project.
 			Scratch bool `json:"scratch"`
+			Mac     *struct {
+				Project string `json:"project"`
+			} `json:"mac"`
 			// Project is the folder of the project the session belongs to when it works in another one.
 			Project string `json:"project"`
 		}
@@ -1443,6 +1456,16 @@ func (s *Server) handleDurableConversations(w http.ResponseWriter, r *http.Reque
 			if !decodeOptional(w, r, 64*1024, &req) {
 				return
 			}
+		}
+		var dest runtime.PairedDestination
+		if req.Mac != nil {
+			var err error
+			dest, err = s.newMacDestination(req.Mac.Project)
+			if err != nil {
+				writeJSONError(w, 409, err.Error())
+				return
+			}
+			req.CWD, req.Project, req.Scratch = "", "", true
 		}
 		cwd := s.currentCWD()
 		if explicit := strings.TrimSpace(req.CWD); explicit != "" {
@@ -1475,7 +1498,13 @@ func (s *Server) handleDurableConversations(w http.ResponseWriter, r *http.Reque
 			caller, _, _ := s.callerForRequest(r)
 			model = s.defaultModelFor(ctx, caller, cmp.Or(project, cwd), s.modelsInTime(ctx))
 		}
-		conv, err := s.cfg.Runtime.CreateDurableConversationIn(ctx, req.Title, cwd, project)
+		var conv runtime.DurableConversationSummary
+		var err error
+		if dest.Machine != "" {
+			conv, err = s.cfg.Runtime.CreatePairedChat(ctx, req.Title, cwd, dest)
+		} else {
+			conv, err = s.cfg.Runtime.CreateDurableConversationIn(ctx, req.Title, cwd, project)
+		}
 		if err == nil {
 			conv, err = s.cfg.Runtime.SetDurableConversationModel(ctx, conv.ID, model)
 		}

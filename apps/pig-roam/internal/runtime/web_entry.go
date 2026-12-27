@@ -54,8 +54,13 @@ func writeFileIfChanged(path string, data []byte, perm os.FileMode) error {
 
 func renderRoamWebPage(nonce string, assets nodesurfaces.PageAssets) string {
 	var b strings.Builder
-	b.WriteString(`<!doctype html><html lang="en"><head>`)
-	b.WriteString(`<meta charset="utf-8">`)
+	b.WriteString(`<!doctype html><html lang="en">`)
+	if skin := os.Getenv("PIG_ROAM_SKIN"); skin != "" && skin != "default" {
+		b.WriteString(`<head data-image-skin="` + html.EscapeString(skin) + `">`)
+	} else {
+		b.WriteString(`<head>`)
+	}
+	b.WriteString(`<meta charset="utf-8"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/roam-192.png">`)
 	b.WriteString(`<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`)
 	b.WriteString(`<meta name="color-scheme" content="light dark">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
@@ -2857,6 +2862,7 @@ export interface ModelInfo {
   images?: boolean;
 }
 export interface DurableConversation {
+  macTarget?: string;
   id: string;
   parentId?: string;
   forkEntryId?: string;
@@ -2967,7 +2973,7 @@ export interface PromptSourcesData {
 export interface PersonalPreferences {
   version: number;
   theme: "system" | "light" | "dark";
-  density: "comfortable" | "compact";
+  density: "comfortable" | "compact" | "wide";
   locale?: "en" | "de" | "system";
   detail?: 1 | 2 | 3 | 4;
   notifications: {
@@ -2981,6 +2987,7 @@ export interface PersonalPreferences {
 }
 
 export interface BackgroundJobInfo {
+  conversationId?: string;
   id: string;
   label: string;
   kind: string;
@@ -3148,6 +3155,8 @@ export interface ShellState {
   sessionStartedAt?: string;
   parentSessionId?: string;
   activeRunId: string | null;
+  /** The stream still being read after switching chats. */
+  parkedSessionId?: string | null;
   pendingRequests: PendingRequest[];
   runtime: any | null;
   workspaceFiles: string[];
@@ -3374,7 +3383,7 @@ export interface PiGRoamShell {
   refreshData(): Promise<void>;
   refreshDurableConversations(): Promise<DurableConversation[]>;
   selectDurableConversation(conv: DurableConversation | string): Promise<void>;
-  createDurableConversation(opts?: { title?: string; model?: string; cwd?: string; scratch?: boolean; project?: string }): Promise<DurableConversation | null>;
+  createDurableConversation(opts?: { title?: string; model?: string; cwd?: string; scratch?: boolean; project?: string; mac?: { project: string } }): Promise<DurableConversation | null>;
   /** Gives a blank session a saved conversation, so the agent remembers its first message. Null: a session is already open. */
   ensureConversation(): Promise<void> | null;
   forkDurableConversation(conversationId: string, entryId: string): Promise<DurableConversation | null>;
@@ -3409,7 +3418,7 @@ export interface PiGRoamShell {
   getSkills(cwd?: string): Promise<SkillCatalogItem[]>;
   getPromptSources(cwd?: string): Promise<PromptSourcesData>;
   getPreferences(): Promise<PersonalPreferences>;
-  updatePreferences(patch: Partial<{ version: number; theme: "system" | "light" | "dark"; density: "comfortable" | "compact"; locale: "en" | "de" | "system"; detail: 1 | 2 | 3 | 4; notifications: Partial<PersonalPreferences["notifications"]> }>): Promise<PersonalPreferences>;
+  updatePreferences(patch: Partial<{ version: number; theme: "system" | "light" | "dark"; density: "comfortable" | "compact" | "wide"; locale: "en" | "de" | "system"; detail: 1 | 2 | 3 | 4; notifications: Partial<PersonalPreferences["notifications"]> }>): Promise<PersonalPreferences>;
   listBackgroundJobs(): Promise<BackgroundJobInfo[]>;
   backgroundRun(runId?: string): Promise<BackgroundJobInfo>;
   getLogs(opts?: { limit?: number; level?: string }): Promise<Array<{ id: number; timestamp: string; level: string; source: string; message: string }>>;
@@ -11664,9 +11673,10 @@ function createPiGRoamShell(): PiGRoamShell & {
   lendPluginPlace: (el: HTMLElement, place: PluginPlace) => () => void;
   mount: (root: HTMLElement) => void;
 } {
-  const SKIN_KEY = "pig-roam.skin";
+  const imageSkin = document.head.dataset.imageSkin;
+  const SKIN_KEY = imageSkin ? "pig-roam.skin." + imageSkin : "pig-roam.skin";
   let desiredSkinId: string | null = (() => {
-    try { return localStorage.getItem(SKIN_KEY) || null; } catch { return null; }
+    try { return localStorage.getItem(SKIN_KEY); } catch { return null; }
   })();
   const deviceTheme = window.matchMedia("(prefers-color-scheme: dark)");
   const initialChoice = document.documentElement.dataset.colorScheme;
@@ -11735,6 +11745,7 @@ function createPiGRoamShell(): PiGRoamShell & {
   const slotVersions = new Map<SlotName, number>();
   let viewRevision = 0;
   let abortController: AbortController | null = null;
+  let parkedRunId: string | null = null;
   let runs = 0;
   // The newest run's messages, from the one sent. They are current while the page shows another chat.
   let live: { id: string | null; first: string; answer: string; done: boolean; saved: boolean; joinable: boolean; messages: ChatMessage[] } | null = null;
@@ -11909,6 +11920,7 @@ function createPiGRoamShell(): PiGRoamShell & {
     desiredSkinId = nextId;
     try {
       if (nextId) localStorage.setItem(SKIN_KEY, nextId);
+      else if (imageSkin) localStorage.setItem(SKIN_KEY, "");
       else localStorage.removeItem(SKIN_KEY);
     } catch {}
     const nextSkin = nextId ? skins.get(nextId) : undefined;
@@ -11942,8 +11954,12 @@ function createPiGRoamShell(): PiGRoamShell & {
     const pluginName = currentPluginName;
     const id = String(spec?.id || "").trim();
     if (!id) throw new Error("registerSkin requires a non-empty id");
-    const rec: RegisteredSkin = { ...spec, id, pluginName };
+    const isImageSkin = imageSkin && pluginName === "@pig-roam/skin-" + imageSkin;
+    const rec: RegisteredSkin = { ...spec, id, pluginName, harnessId: isImageSkin ? "pig" : spec.harnessId };
     skins.set(id, rec);
+    if (isImageSkin && desiredSkinId === null) {
+      desiredSkinId = id;
+    }
     const shouldActivate = desiredSkinId === id || state.activeSkin === id;
     if (shouldActivate) {
       const hRes = resolveSkinHarness(rec, state.harnesses);
@@ -12091,6 +12107,13 @@ function createPiGRoamShell(): PiGRoamShell & {
     if (!delta) return;
     const prev = state;
     if (delta.activeSessionId !== undefined && delta.activeSessionId !== prev.activeSessionId) {
+      // Keep the last durable answer warm for a quick return, but scope
+      // the composer and stop button to the selected chat.
+      if (live?.saved && !live.done) {
+        if (live.id === prev.activeSessionId) parkedRunId = prev.activeRunId;
+        const here = live.id === delta.activeSessionId;
+        state = { ...state, streaming: here, parkedSessionId: here ? null : live.id, activeRunId: here ? parkedRunId : null, pendingRequests: [] };
+      }
       queueRev = 0;
       state = { ...state, queued: [], returned: 0 };
     }
@@ -12106,6 +12129,7 @@ function createPiGRoamShell(): PiGRoamShell & {
     } else {
       state = { ...state, ...delta };
     }
+    if (state.backgroundJobs !== prev.backgroundJobs) watchBackgroundJobs();
     if (state.theme !== prev.theme && state.activeSkin) {
       applyActiveSkinVisuals();
     }
@@ -12726,7 +12750,7 @@ function createPiGRoamShell(): PiGRoamShell & {
     const patch: Partial<ShellState> = {};
     if (writesAtRefresh === preferenceWrites && prefsRes && typeof prefsRes.version === "number") {
       patch.preferences = prefsRes;
-      if (prefsRes.density === "compact" || prefsRes.density === "comfortable") {
+      if (prefsRes.density === "compact" || prefsRes.density === "comfortable" || prefsRes.density === "wide") {
         document.documentElement.setAttribute("data-density", prefsRes.density);
       }
       // Once: a change made elsewhere shows at the next load, not in the middle of work here.
@@ -12938,6 +12962,12 @@ function createPiGRoamShell(): PiGRoamShell & {
       messages: [...state.messages, userMsg, asstMsg],
     });
 
+    // A durable turn runs on the server. Drop only the old reader when
+    // starting another turn so background chats cannot exhaust browser sockets.
+    if (live?.saved && !live.done && live.id !== state.activeSessionId && parkedRunId) {
+      abortController?.abort();
+      void listBackgroundJobs().catch(() => null);
+    }
     const sessionPath = opts?.sessionPath || state.activeSessionPath || "";
     const mine = { id: state.activeSessionId, first: userMsg.id, answer: asstId, done: false, saved: Boolean(durableConversationId), joinable: Boolean(durableConversationId || sessionPath), messages: [userMsg, asstMsg] };
     await followRun(mine, (signal) => authFetch("/api/chat/stream", {
@@ -12951,7 +12981,7 @@ function createPiGRoamShell(): PiGRoamShell & {
         model: model || "",
         thinkingLevel: opts?.thinkingLevel !== undefined ? opts.thinkingLevel : (state.thinkingLevel || ""),
         durableConversationId: durableConversationId || "",
-        interactive: Boolean(opts?.interactive),
+        interactive: Boolean(opts?.interactive || state.durableConversations.find(c => c.id === durableConversationId)?.macTarget),
         attachments: Array.isArray(opts?.attachments) ? opts!.attachments : undefined,
         contextSnippets: Array.isArray(opts?.contextSnippets) ? opts!.contextSnippets : undefined,
         quote: opts?.quote || undefined,
@@ -12964,10 +12994,12 @@ function createPiGRoamShell(): PiGRoamShell & {
 
   // Shows a run as it is streamed, and the one after it when a message waited for it.
   async function followRun(mine: NonNullable<typeof live>, ask: (signal: AbortSignal) => Promise<Response>, opts: { rejectOnFailure?: boolean; joined?: boolean; before?: ChatMessage } = {}, cuts = 0): Promise<void> {
+    parkedRunId = null;
     const run = ++runs;
     const asstId = mine.answer;
     const harness = mine.messages[mine.messages.length - 1].harness;
     live = mine;
+    if (state.parkedSessionId) setState({ parkedSessionId: null });
     let runId = "";
     // The run said how it ended. A stream that breaks before that was cut, and the run goes on.
     let over = false;
@@ -12995,8 +13027,15 @@ function createPiGRoamShell(): PiGRoamShell & {
         if (runId) await postStop(runId);
         return;
       }
+      if (runId && run !== runs && mine.saved) {
+        controller.abort();
+        return;
+      }
       if (runId) followed.add(runId);
-      if (runId && run === runs) setState({ activeRunId: runId });
+      if (runId && run === runs) {
+        parkedRunId = runId;
+        if (mine.id === state.activeSessionId) setState({ activeRunId: runId });
+      }
       if (!res.ok || !res.body) {
         // Nothing was sent, and the run asked for is over: its answer is saved.
         missed = res.status === 404 && opts.joined === true && mine.saved;
@@ -13013,7 +13052,7 @@ function createPiGRoamShell(): PiGRoamShell & {
       let buf = "";
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done || run !== runs) break;
         buf += decoder.decode(value, { stream: true });
         const parts = buf.split("\n\n");
         buf = parts.pop() || "";
@@ -13024,6 +13063,7 @@ function createPiGRoamShell(): PiGRoamShell & {
             const ev = JSON.parse(dataLine.slice(5).trim());
             if (ev.type === "interactive_request" && ev.request && ev.request.id) {
               const reqItem: PendingRequest = ev.request;
+              if (mine.id !== state.activeSessionId) continue;
               setState((prev) => ({
                 pendingRequests: [...prev.pendingRequests.filter((p) => p.id !== reqItem.id), reqItem],
               }));
@@ -13032,6 +13072,7 @@ function createPiGRoamShell(): PiGRoamShell & {
             }
             if (ev.type === "interactive_resolved" && ev.requestId) {
               const rid = String(ev.requestId);
+              if (mine.id !== state.activeSessionId) continue;
               setState((prev) => ({
                 pendingRequests: prev.pendingRequests.filter((p) => p.id !== rid),
               }));
@@ -13271,11 +13312,13 @@ function createPiGRoamShell(): PiGRoamShell & {
       }
     } finally {
       if (abortController === controller) abortController = null;
+      if (runId && run !== runs && mine.saved) followed.delete(runId);
       stoppedEarly.delete(run);
       if (!cut) {
         update((prev) => ({ messages: prev.messages.map((m) => (m.id === asstId ? { ...m, streaming: false } : m)) }));
         mine.done = true;
-        if (run === runs && !next) setState({ streaming: false, activeRunId: null, pendingRequests: [] });
+        if (live === mine && state.parkedSessionId === mine.id && mine.id) setState({ parkedSessionId: null });
+        if (run === runs && !next && mine.id === state.activeSessionId) setState({ streaming: false, activeRunId: null, pendingRequests: [] });
       }
     }
     if (cut) {
@@ -13289,7 +13332,7 @@ function createPiGRoamShell(): PiGRoamShell & {
       return followRun(mine, askRun(runId), { joined: true, before }, cuts + 1);
     }
     if (missed && mine.id && state.activeDurableId === mine.id) return selectDurableConversation(mine.id);
-    if (next && run === runs) followNext(mine, next);
+    if (next && run === runs && mine.id === state.activeSessionId) followNext(mine, next);
     if (failure !== undefined) throw failure;
   }
 
@@ -13390,7 +13433,7 @@ function createPiGRoamShell(): PiGRoamShell & {
     const stopped = runs;
     if (!id) {
       // The server takes an empty id as every run. The run just sent is stopped once it has one.
-      if (!abortController) return;
+      if (!abortController || live?.id !== state.activeSessionId) return;
       stoppedEarly.add(stopped);
       markStopped(live);
       abortController = null;
@@ -13840,14 +13883,14 @@ function createPiGRoamShell(): PiGRoamShell & {
   }
 
   // scratch asks for an empty folder of the chat's own, where it works without a project.
-  async function createDurableConversation(opts?: { title?: string; model?: string; cwd?: string; scratch?: boolean; project?: string }): Promise<DurableConversation | null> {
+  async function createDurableConversation(opts?: { title?: string; model?: string; cwd?: string; scratch?: boolean; project?: string; mac?: { project: string } }): Promise<DurableConversation | null> {
     const res = await apiFetch<any>("/api/durable/conversations", {
       method: "POST",
       body: JSON.stringify({
         title: opts?.title || "",
         // Without one the server takes what Session defaults say now, which this page may not have read.
         model: opts?.model || pickedModel,
-        ...(opts?.scratch ? { scratch: true } : { cwd: opts?.cwd || state.cwd || "" }),
+        ...(opts?.mac ? { mac: opts.mac } : opts?.scratch ? { scratch: true } : { cwd: opts?.cwd || state.cwd || "" }),
         ...(opts?.project ? { project: opts.project } : {}),
       }),
     });
@@ -14114,6 +14157,16 @@ function createPiGRoamShell(): PiGRoamShell & {
     return skills;
   }
 
+  // A detached conversation has no stream left here to announce its end.
+  let jobTimer: ReturnType<typeof setTimeout> | undefined;
+  function watchBackgroundJobs() {
+    clearTimeout(jobTimer);
+    if (!state.backgroundJobs?.some(job => job.conversationId && job.status === "running")) return;
+    jobTimer = setTimeout(() => {
+      void listBackgroundJobs().catch(watchBackgroundJobs);
+    }, 3000);
+  }
+
   async function listBackgroundJobs(): Promise<BackgroundJobInfo[]> {
     const res = await apiFetch<any>("/api/runs");
     const jobs = Array.isArray(res?.backgroundJobs) ? res.backgroundJobs : [];
@@ -14181,7 +14234,7 @@ function createPiGRoamShell(): PiGRoamShell & {
     const res = await write;
     if (settled !== preferenceWrites) return res;
     const nextPatch: Partial<ShellState> = { preferences: res };
-    if (res?.density === "compact" || res?.density === "comfortable") {
+    if (res?.density === "compact" || res?.density === "comfortable" || res?.density === "wide") {
       document.documentElement.setAttribute("data-density", res.density);
     }
     setState(nextPatch);
@@ -14533,6 +14586,7 @@ function createPiGRoamShell(): PiGRoamShell & {
     { id: "control", label: "Control", viewId: "pig-roam.control.inspector" },
     { id: "admin", label: "Runtime Admin", viewId: "pig-roam.admin.inspector" },
     { id: "environments", label: "Environments", viewId: "pig-roam.environments.inspector" },
+    { id: "mac", label: "Mac", viewId: "pig-roam.mac.inspector" },
     { id: "tools", label: "Tools", viewId: "pig-roam.tools.inspector" },
     { id: "things", label: "Things", viewId: "pig-roam.things.inspector" },
     { id: "what", label: "What is here", viewId: "things.what", hostedView: "things.what" },

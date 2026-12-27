@@ -165,7 +165,7 @@ func (s *Server) handlePreferencesViews(w http.ResponseWriter, r *http.Request) 
 			Version: preferences.CurrentPreferencesVersion,
 			ViewID:  preferences.PluginID("view.density"),
 			Default: defaults.Density,
-			Options: []string{"comfortable", "compact"},
+			Options: []string{"comfortable", "compact", "wide"},
 		},
 		{
 			Name:    "locale",

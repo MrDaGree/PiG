@@ -506,7 +506,7 @@ func (s *FileStore) loadDocLocked(person string) (PreferencesDoc, error) {
 	if stored.Theme == "system" || stored.Theme == "light" || stored.Theme == "dark" {
 		doc.Theme = stored.Theme
 	}
-	if stored.Density == "comfortable" || stored.Density == "compact" {
+	if stored.Density == "comfortable" || stored.Density == "compact" || stored.Density == "wide" {
 		doc.Density = stored.Density
 	}
 	if stored.Locale == "en" || stored.Locale == "de" || stored.Locale == "system" {

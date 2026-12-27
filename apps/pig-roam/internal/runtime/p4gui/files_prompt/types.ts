@@ -211,7 +211,7 @@ export interface WorkspacePromptSourcesResponse {
 export interface PreferencesDocResponse {
   readonly version: number;
   readonly theme: "system" | "light" | "dark";
-  readonly density: "comfortable" | "compact";
+  readonly density: "comfortable" | "compact" | "wide";
   readonly locale: "en" | "de" | "system";
   readonly notifications: {
     readonly desktop: boolean;
