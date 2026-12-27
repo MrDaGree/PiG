@@ -40,12 +40,13 @@ var staticFS embed.FS
 
 // Config configures the PiG Roam HTTP server.
 type Config struct {
-	Host                string
-	Port                int
-	PublicURL           string
-	AllowRemote         bool
-	AllowRemoteTerminal bool
-	CWD                 string
+	Host                   string
+	Port                   int
+	PublicURL              string
+	AllowRemote            bool
+	AllowRemoteTerminal    bool
+	AllowUserCLIExtensions bool
+	CWD                    string
 	HomeDir             string
 	IsolatedRoot        string
 	SSHConfigPath       string
@@ -977,6 +978,10 @@ func (s *Server) handleRuntimeStop(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (s *Server) cliExtensionDiagnostics() harness.CLIExtensionDiagnostics {
+	return harness.InspectUserCLIExtensions(s.agentDir(), s.cfg.AllowUserCLIExtensions)
+}
+
 func (s *Server) handleFleet(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -984,8 +989,9 @@ func (s *Server) handleFleet(w http.ResponseWriter, r *http.Request) {
 	}
 	harnesses := s.discoverHarnesses()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"harnesses": harnesses,
-		"count":     len(harnesses),
+		"harnesses":     harnesses,
+		"count":         len(harnesses),
+		"cliExtensions": s.cliExtensionDiagnostics(),
 	})
 }
 
