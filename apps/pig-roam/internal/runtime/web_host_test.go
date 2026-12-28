@@ -6,8 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
-
 	"testing"
 	"time"
 
@@ -28,7 +26,7 @@ func bundleWebHost(t *testing.T) string {
 	}
 	res := api.Build(api.BuildOptions{
 		Stdin: &api.StdinOptions{
-			Contents:   string(src) + "\nexport { createPiGRoamShell, boot, roamWebAPI }; export const defineFacet = roamWebAPI.defineFacet;\n",
+			Contents:   string(src) + "\nexport { createPiGRoamShell, boot, roamWebAPI };\n",
 			ResolveDir: files.Dir,
 			Loader:     api.LoaderTS,
 		},
@@ -90,23 +88,6 @@ func bundleTranscript(t *testing.T) string {
 // TestWebHost runs testdata/webhost/*.test.mjs against the bundled browser host: regressions for the plugin host and
 // the exhaustive bounded model checks of its plugin, skin and script-sync protocols.
 func TestWebHost(t *testing.T) {
-	bundle := bundleWebHost(t)
-	root := t.TempDir()
-	if err := SeedP4GUIPlugins(root); err != nil {
-		t.Fatal(err)
-	}
-	source, err := os.ReadFile(filepath.Join(root, "gui-inspectors", "web.ts"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	inspectors := api.Transform(strings.Replace(string(source), "@pig-roam/app/v1/web", "./web-host.mjs", 1), api.TransformOptions{Loader: api.LoaderTS, Format: api.FormatESModule})
-	if len(inspectors.Errors) > 0 {
-		t.Fatal(inspectors.Errors)
-	}
-	facet := filepath.Join(filepath.Dir(bundle), "inspectors.mjs")
-	if err := os.WriteFile(facet, inspectors.Code, 0600); err != nil {
-		t.Fatal(err)
-	}
 	node, err := lookPathNode()
 	if err != nil {
 		t.Skip("node is not on PATH")
@@ -118,7 +99,7 @@ func TestWebHost(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, node, append([]string{"--test"}, tests...)...)
-	cmd.Env = append(os.Environ(), "ROAM_INSPECTORS="+facet, "WEB_HOST_BUNDLE="+bundle, "WEB_HOST_SKINS="+bundleSkins(t), "WEB_HOST_TRANSCRIPT="+bundleTranscript(t))
+	cmd.Env = append(os.Environ(), "WEB_HOST_BUNDLE="+bundleWebHost(t), "WEB_HOST_SKINS="+bundleSkins(t), "WEB_HOST_TRANSCRIPT="+bundleTranscript(t))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("web host tests: %v\n%s", err, out)

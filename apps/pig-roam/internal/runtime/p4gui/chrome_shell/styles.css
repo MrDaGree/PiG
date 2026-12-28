@@ -1760,9 +1760,3 @@ html[data-color-scheme="light"] { color-scheme: light; }
 .pig-egg p { position: absolute; inset: auto 0 max(24px, env(safe-area-inset-bottom)); margin: 0; text-align: center; font-size: 13px; }
 .pig-egg kbd { font: inherit; color: var(--text); }
 .pig-egg-away { visibility: hidden; }
-
-/* Product extension: readable device instructions in the side panel and phone sheet. */
-.roam-mac-pairing { margin-block: 1rem; overflow-wrap: anywhere; }
-.roam-mac-pairing summary { cursor: pointer; }
-.roam-mac-pairing li { margin-block: .5rem; }
-.roam-mac-example { font-size: .8125rem; white-space: pre-wrap; user-select: text; }

@@ -115,6 +115,14 @@ func SeedP4GUIPlugins(root string) error {
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return fmt.Errorf("create builtin gui plugins root %s: %w", root, err)
 	}
+	// Existing built-in directories persist across upgrades. Retire only the
+	// old desktop view entry, leaving other files in the profile intact.
+	entry := filepath.Join(root, "gui-inspectors", "web.ts")
+	if data, err := os.ReadFile(entry); err == nil && strings.Contains(string(data), "pig-roam.mac.inspector") {
+		if err := os.Remove(entry); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("retire obsolete desktop view: %w", err)
+		}
+	}
 	for _, spec := range specs {
 		pluginDir := filepath.Join(root, spec.ID)
 		if err := os.MkdirAll(pluginDir, 0o755); err != nil {

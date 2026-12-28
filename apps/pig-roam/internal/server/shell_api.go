@@ -411,9 +411,6 @@ func (s *Server) handleChatPending(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pending := s.runner.PendingRequests(runID)
-	if s.isOwner(r) {
-		pending = append(pending, s.mac.prompts(runID)...)
-	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"pending": pending,
 		"count":   len(pending),
@@ -448,25 +445,13 @@ func (s *Server) handleChatRespond(w http.ResponseWriter, r *http.Request) {
 	if !s.mayInRun(w, r, strings.TrimSpace(req.RunID), runtime.MaySend) {
 		return
 	}
-	reply := harness.InteractiveResponse{
+	err := s.runner.Respond(strings.TrimSpace(req.RunID), strings.TrimSpace(req.ID), harness.InteractiveResponse{
 		Choice: strings.TrimSpace(req.Choice),
 		Reason: strings.TrimSpace(req.Reason),
 		Answer: req.Answer,
 		Values: req.Values,
 		Cancel: req.Cancel,
-	}
-	id := strings.TrimSpace(req.RunID)
-	var err error
-	if s.mac.hasJob(id) {
-		if !s.isOwner(r) {
-			http.Error(w, "owner required", 403)
-			return
-		}
-		reply.ID = strings.TrimSpace(req.ID)
-		err = s.mac.respond(id, reply)
-	} else {
-		err = s.runner.Respond(id, strings.TrimSpace(req.ID), reply)
-	}
+	})
 	if err != nil {
 		status := http.StatusBadRequest
 		if strings.Contains(err.Error(), "not found") {

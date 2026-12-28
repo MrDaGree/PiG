@@ -2862,7 +2862,6 @@ export interface ModelInfo {
   images?: boolean;
 }
 export interface DurableConversation {
-  macTarget?: string;
   id: string;
   parentId?: string;
   forkEntryId?: string;
@@ -3383,7 +3382,7 @@ export interface PiGRoamShell {
   refreshData(): Promise<void>;
   refreshDurableConversations(): Promise<DurableConversation[]>;
   selectDurableConversation(conv: DurableConversation | string): Promise<void>;
-  createDurableConversation(opts?: { title?: string; model?: string; cwd?: string; scratch?: boolean; project?: string; mac?: { project: string } }): Promise<DurableConversation | null>;
+  createDurableConversation(opts?: { title?: string; model?: string; cwd?: string; scratch?: boolean; project?: string }): Promise<DurableConversation | null>;
   /** Gives a blank session a saved conversation, so the agent remembers its first message. Null: a session is already open. */
   ensureConversation(): Promise<void> | null;
   forkDurableConversation(conversationId: string, entryId: string): Promise<DurableConversation | null>;
@@ -12981,7 +12980,7 @@ function createPiGRoamShell(): PiGRoamShell & {
         model: model || "",
         thinkingLevel: opts?.thinkingLevel !== undefined ? opts.thinkingLevel : (state.thinkingLevel || ""),
         durableConversationId: durableConversationId || "",
-        interactive: Boolean(opts?.interactive || state.durableConversations.find(c => c.id === durableConversationId)?.macTarget),
+        interactive: Boolean(opts?.interactive),
         attachments: Array.isArray(opts?.attachments) ? opts!.attachments : undefined,
         contextSnippets: Array.isArray(opts?.contextSnippets) ? opts!.contextSnippets : undefined,
         quote: opts?.quote || undefined,
@@ -13883,14 +13882,14 @@ function createPiGRoamShell(): PiGRoamShell & {
   }
 
   // scratch asks for an empty folder of the chat's own, where it works without a project.
-  async function createDurableConversation(opts?: { title?: string; model?: string; cwd?: string; scratch?: boolean; project?: string; mac?: { project: string } }): Promise<DurableConversation | null> {
+  async function createDurableConversation(opts?: { title?: string; model?: string; cwd?: string; scratch?: boolean; project?: string }): Promise<DurableConversation | null> {
     const res = await apiFetch<any>("/api/durable/conversations", {
       method: "POST",
       body: JSON.stringify({
         title: opts?.title || "",
         // Without one the server takes what Session defaults say now, which this page may not have read.
         model: opts?.model || pickedModel,
-        ...(opts?.mac ? { mac: opts.mac } : opts?.scratch ? { scratch: true } : { cwd: opts?.cwd || state.cwd || "" }),
+        ...(opts?.scratch ? { scratch: true } : { cwd: opts?.cwd || state.cwd || "" }),
         ...(opts?.project ? { project: opts.project } : {}),
       }),
     });
@@ -14586,7 +14585,6 @@ function createPiGRoamShell(): PiGRoamShell & {
     { id: "control", label: "Control", viewId: "pig-roam.control.inspector" },
     { id: "admin", label: "Runtime Admin", viewId: "pig-roam.admin.inspector" },
     { id: "environments", label: "Environments", viewId: "pig-roam.environments.inspector" },
-    { id: "mac", label: "Mac", viewId: "pig-roam.mac.inspector" },
     { id: "tools", label: "Tools", viewId: "pig-roam.tools.inspector" },
     { id: "things", label: "Things", viewId: "pig-roam.things.inspector" },
     { id: "what", label: "What is here", viewId: "things.what", hostedView: "things.what" },

@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -52,6 +54,53 @@ func TestP4TranscriptGUIFilesPresent(t *testing.T) {
 	for _, rel := range required {
 		if _, ok := spec.Files[rel]; !ok {
 			t.Errorf("missing embedded file %s", rel)
+		}
+	}
+}
+
+func TestTranscriptUpgradeExistingProfile(t *testing.T) {
+	root := t.TempDir()
+	if err := seedBuiltinPluginIfEmpty(root); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(root, DefaultPluginDir, "web.ts")
+	const custom = "// existing profile with desktop edits"
+	if err := os.WriteFile(old, []byte(custom), 0600); err != nil {
+		t.Fatal(err)
+	}
+	legacy := filepath.Join(root, "gui-inspectors")
+	if err := os.MkdirAll(legacy, 0755); err != nil {
+		t.Fatal(err)
+	}
+	entry := filepath.Join(legacy, "web.ts")
+	if err := os.WriteFile(entry, []byte("pig-roam.mac.inspector"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := seedBuiltinPluginIfEmpty(root); err != nil {
+			t.Fatal(err)
+		}
+		if err := SeedP4GUIPlugins(root); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(entry); !os.IsNotExist(err) {
+			t.Fatalf("retired view still loadable: %v", err)
+		}
+		saved, err := os.ReadFile(old)
+		if err != nil || string(saved) != custom {
+			t.Fatalf("starter plugin overwritten: %v", err)
+		}
+		transcript, err := os.ReadFile(filepath.Join(root, "gui-transcript", "conversation-figures.ts"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(transcript), "contextUsage") {
+			t.Fatal("missing context popover")
+		}
+		if i == 0 {
+			if err := os.WriteFile(filepath.Join(root, "gui-transcript", "conversation-figures.ts"), []byte("// previous release"), 0644); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 }

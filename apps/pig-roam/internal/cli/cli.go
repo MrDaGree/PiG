@@ -62,18 +62,6 @@ func Run(args []string, defaultDesktop func([]string) int) int {
 		return RunStart(args[1:])
 	case "restart":
 		return RunRestart(args[1:])
-	case "worker":
-		if len(args) != 2 {
-			fmt.Fprintln(os.Stderr, "usage: pig-roam worker CONFIG.json")
-			return 2
-		}
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		defer stop()
-		if err := server.RunMacWorker(ctx, args[1], os.Stderr); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			return 1
-		}
-		return 0
 	case "server", "serve":
 		return RunServer(args[1:])
 	case "apply":
@@ -122,7 +110,6 @@ func PrintUsage(hasDesktop bool) {
 Usage:
   pig-roam [--pi default | --dir PATH] [--cwd .] [--devtools]                 Launch native PiG Roam desktop window
   pig-roam start   [--pi default | --dir PATH] [--isolated-root PATH] [--port N] [--cwd .]  Start supervised background server
-  pig-roam worker  CONFIG.json                                               Run local PiG for a paired coordinator
   pig-roam server  [--pi default | --dir PATH] [--isolated-root PATH] [--host 127.0.0.1] [--port N] [--cwd .] [--allow-remote] [--allow-remote-terminal]
   pig-roam restart [--pi default | --dir PATH] [--port N] [--wait 10]         Stop then start in background
   pig-roam stop    [--pi default | --dir PATH] [--wait 10]                    Stop supervisor, server, and workers
@@ -148,7 +135,6 @@ Options (legacy aliases --name / --data-dir also accepted):
 
 Usage:
   pig-roam [start] [--pi default | --dir PATH] [--isolated-root PATH] [--port N] [--cwd .]  Start supervised background server
-  pig-roam worker  CONFIG.json                                               Run local PiG for a paired coordinator
   pig-roam server  [--pi default | --dir PATH] [--isolated-root PATH] [--host 127.0.0.1] [--port N] [--cwd .] [--allow-remote] [--allow-remote-terminal]
   pig-roam restart [--pi default | --dir PATH] [--port N] [--wait 10]         Stop then start in background
   pig-roam stop    [--pi default | --dir PATH] [--wait 10]                    Stop supervisor, server, and workers
@@ -329,8 +315,6 @@ func RunServer(args []string) int {
 		_ = os.Setenv("PIG_CODING_AGENT_DIR", agentDir)
 		_ = os.Setenv("PI_CODING_AGENT_DIR", agentDir)
 	}
-	pairKey := os.Getenv("PIG_ROAM_PAIR_KEY")
-	_ = os.Unsetenv("PIG_ROAM_PAIR_KEY")
 	rt, err := runtime.Start(ctx, runtime.Options{
 		Name:         piName,
 		DataDir:      dataDir,
@@ -351,7 +335,6 @@ func RunServer(args []string) int {
 	}()
 
 	srv, err := server.New(server.Config{
-		PairKey:             pairKey,
 		Host:                *host,
 		Port:                bindPort,
 		AllowRemote:         *allowRemote,

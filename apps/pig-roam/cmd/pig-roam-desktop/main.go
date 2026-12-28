@@ -154,19 +154,6 @@ func runDesktop(args []string) int {
 		_ = os.Setenv("PI_CODING_AGENT_DIR", agentDir)
 	}
 
-	// Product extension: a paired desktop connects out while its window is running.
-	if config := os.Getenv("PIG_ROAM_WORKER_CONFIG"); config != "" {
-		ctx, stop := context.WithCancel(context.Background())
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			if err := server.RunMacWorker(ctx, config, os.Stderr); err != nil {
-				fmt.Fprintln(os.Stderr, err)
-			}
-		}()
-		defer func() { stop(); <-done }()
-	}
-
 	rt, err := pigroamrt.Start(context.Background(), pigroamrt.Options{
 		Version:      server.Version,
 		Name:         cfg.Name,

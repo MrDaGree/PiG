@@ -422,20 +422,7 @@ func (s *Server) handleChatSteer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	prompt, images := s.composePrompt(req.Text, req.Quote, nil, req.Attachments, canSend, person)
-	var err error
-	if s.mac.hasJob(runID) {
-		if !s.isOwner(r) || len(req.Attachments) > 0 {
-			writeJSONError(w, 403, "Mac follow-ups require an owner and text only")
-			return
-		}
-		if req.Mode == "interrupt" {
-			writeJSONError(w, http.StatusConflict, "Stop the Mac turn before replacing it")
-			return
-		}
-		err = harness.ErrNoMidTurnInput
-	} else {
-		err = s.runner.Steer(runID, prompt, req.Mode)
-	}
+	err := s.runner.Steer(runID, prompt, req.Mode)
 	if err == nil {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "runId": runID, "mode": req.Mode})
 		return

@@ -19,14 +19,15 @@ RUN set -eu; mkdir /skin; case "$PIG_ROAM_SKIN" in \
 FROM node:26-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git openssh-client ripgrep bash curl \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd -m -u 10001 roam && install -d -o roam -g roam /workspace /home/roam/.pig-roam
+    && useradd -m -s /bin/bash -u 10001 roam && install -d -o roam -g roam /workspace /home/roam/.pig-roam
 COPY --from=build /out/ /usr/local/bin/
 COPY --from=skin /skin/ /opt/roam-skin/
+COPY docker-entrypoint.sh /usr/local/bin/pig-roam-entrypoint
 ARG PIG_ROAM_SKIN=default
 ENV PIG_ROAM_SKIN_DIR=/opt/roam-skin PIG_ROAM_SKIN=$PIG_ROAM_SKIN
 USER roam
-ENV HOME=/home/roam
+ENV HOME=/home/roam SHELL=/bin/bash
 WORKDIR /workspace
 EXPOSE 8799
-ENTRYPOINT ["pig-roam"]
+ENTRYPOINT ["/usr/local/bin/pig-roam-entrypoint"]
 CMD ["server","--host","0.0.0.0","--port","8799","--allow-remote","--allow-remote-terminal","--cwd","/workspace"]

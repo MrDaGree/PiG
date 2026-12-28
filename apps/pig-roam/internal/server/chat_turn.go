@@ -46,7 +46,6 @@ type chatQuote struct {
 
 // chatTurn is one message to an agent and where it runs, ready to start.
 type chatTurn struct {
-	mac           runtime.PairedDestination
 	harness       fleet.Harness
 	prompt        string // with its quote, snippets and files written in
 	images        []string
@@ -194,23 +193,10 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 	}
 	harnessID := strings.TrimSpace(req.Harness)
 	ok = false
-	if turn.conversation != "" && s.cfg.Runtime != nil && owner {
-		dest, err := s.cfg.Runtime.PairedChat(r.Context(), turn.conversation)
-		if err == nil && dest.Machine != "" {
-			if len(req.Attachments) > 0 || len(req.ContextSnippets) > 0 {
-				writeJSONError(w, 400, "Mac chats accept text only")
-				return
-			}
-			turn.harness.ID = "pig"
-			ok = true
-		}
-	}
-	if !ok {
-		if harnessID != "" {
-			turn.harness, ok = s.resolveHarness(harnessID)
-		} else if all := s.discoverHarnesses(); len(all) > 0 {
-			turn.harness, ok = all[0], true
-		}
+	if harnessID != "" {
+		turn.harness, ok = s.resolveHarness(harnessID)
+	} else if all := s.discoverHarnesses(); len(all) > 0 {
+		turn.harness, ok = all[0], true
 	}
 	if !ok {
 		writeJSONError(w, http.StatusNotFound, fmt.Sprintf("harness %q not found", harnessID))
@@ -309,22 +295,6 @@ func (s *Server) beginTurn(ctx context.Context, turn chatTurn, after string) (*c
 	}
 	if s.cfg.Runtime == nil {
 		turn.conversation = ""
-	}
-	if turn.conversation != "" && turn.mac.Machine == "" {
-		dest, err := s.cfg.Runtime.PairedChat(ctx, turn.conversation)
-		if err != nil {
-			return nil, err
-		}
-		turn.mac = dest
-	}
-	if turn.mac.Machine != "" {
-		if turn.nonOwner || len(turn.images) > 0 || turn.sessionPath != "" {
-			return nil, errors.New("Mac chats require an owner and a text prompt")
-		}
-		if !s.macOnline(turn.mac) {
-			return nil, errors.New("Mac offline or project unavailable")
-		}
-		turn.harness.ID = "pig"
 	}
 	if turn.nonOwner {
 		if s.cfg.Runtime == nil || turn.conversation == "" {
@@ -449,66 +419,50 @@ func (s *Server) runTurn(ctx context.Context, run *chatRun, said runtime.Durable
 		emit(harness.StreamEvent{Type: "done", RunID: run.id, Harness: h.ID, Error: cause})
 	}
 	sessionPath, last := turn.sessionPath, said
-	if turn.mac.Machine != "" {
-		release, err := s.conversationSessions().acquire(ctx, turn.conversation, func() {})
-		if err != nil {
+	if sessionPath == "" && turn.conversation != "" && harness.SupportsFileArgs(h.ID, h.BinaryPath) {
+		path, finish, err := s.openConversationSession(ctx, turn.conversation, turn.cwd, said, func() {
+			emit(harness.StreamEvent{Type: "notice", RunID: run.id, Harness: h.ID, EntryKind: "notice", Text: "Waiting for this conversation's earlier message to finish."})
+		})
+		if err != nil && ctx.Err() != nil {
 			fail("", "cancelled")
 			return
 		}
-		defer release()
-		if err = s.runOnMac(ctx, run, emit); err != nil {
-			if ctx.Err() != nil {
-				fail("", "cancelled")
-			} else {
-				fail(err.Error(), "failed")
-			}
-		}
-	} else {
-		if sessionPath == "" && turn.conversation != "" && harness.SupportsFileArgs(h.ID, h.BinaryPath) {
-			path, finish, err := s.openConversationSession(ctx, turn.conversation, turn.cwd, said, func() {
-				emit(harness.StreamEvent{Type: "notice", RunID: run.id, Harness: h.ID, EntryKind: "notice", Text: "Waiting for this conversation's earlier message to finish."})
-			})
-			if err != nil && ctx.Err() != nil {
-				fail("", "cancelled")
-				return
-			}
-			if err != nil {
-				s.recordLog("error", "chat", fmt.Sprintf("run %s: conversation session: %v", run.id, err))
-				fail("Could not open this conversation's agent session: "+err.Error(), "failed")
-				return
-			}
-			sessionPath = path
-			defer func() { finish(last) }()
-		}
-		promptArgs, promptDone, err := s.turnPrompt(ctx, h.ID, h.BinaryPath, turn.cwd, turn.told...)
-		defer promptDone()
 		if err != nil {
-			s.recordLog("error", "chat", fmt.Sprintf("run %s: %v", run.id, err))
-			fail("Could not read the agent's instructions: "+err.Error(), "failed")
+			s.recordLog("error", "chat", fmt.Sprintf("run %s: conversation session: %v", run.id, err))
+			fail("Could not open this conversation's agent session: "+err.Error(), "failed")
 			return
 		}
-		var images []string
-		if harness.SupportsFileArgs(h.ID, h.BinaryPath) {
-			images = turn.images
-		}
-		_ = s.runner.Run(ctx, harness.RunRequest{
-			RunID:          run.id,
-			ConversationID: turn.conversation,
-			HarnessID:      h.ID,
-			BinaryPath:     h.BinaryPath,
-			Prompt:         turn.prompt,
-			CWD:            turn.cwd,
-			SessionPath:    sessionPath,
-			Model:          turn.model,
-			ThinkingLevel:  thinkingLevelFor(h, turn.thinkingLevel),
-			ExtraArgs:      h.Args,
-			Env:            s.agentKeys(turn.model),
-			ToolsOff:       s.toolsOff(),
-			PromptArgs:     promptArgs,
-			FileArgs:       images,
-			Interactive:    turn.interactive,
-		}, emit)
+		sessionPath = path
+		defer func() { finish(last) }()
 	}
+	promptArgs, promptDone, err := s.turnPrompt(ctx, h.ID, h.BinaryPath, turn.cwd, turn.told...)
+	defer promptDone()
+	if err != nil {
+		s.recordLog("error", "chat", fmt.Sprintf("run %s: %v", run.id, err))
+		fail("Could not read the agent's instructions: "+err.Error(), "failed")
+		return
+	}
+	var images []string
+	if harness.SupportsFileArgs(h.ID, h.BinaryPath) {
+		images = turn.images
+	}
+	_ = s.runner.Run(ctx, harness.RunRequest{
+		RunID:          run.id,
+		ConversationID: turn.conversation,
+		HarnessID:      h.ID,
+		BinaryPath:     h.BinaryPath,
+		Prompt:         turn.prompt,
+		CWD:            turn.cwd,
+		SessionPath:    sessionPath,
+		Model:          turn.model,
+		ThinkingLevel:  thinkingLevelFor(h, turn.thinkingLevel),
+		ExtraArgs:      h.Args,
+		Env:            s.agentKeys(turn.model),
+		ToolsOff:       s.toolsOff(),
+		PromptArgs:     promptArgs,
+		FileArgs:       images,
+		Interactive:    turn.interactive,
+	}, emit)
 	if turn.conversation == "" {
 		return
 	}

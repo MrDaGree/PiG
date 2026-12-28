@@ -108,39 +108,6 @@ On iPad open the site in Safari, choose Share → Add to Home Screen and open it
 
 Start a turn in a saved conversation and switch to another conversation to send another prompt. Reopen a running conversation to follow its output. Follow-up prompts within one conversation still queue. Tap the context meter next to the cache percentage for the conversation breakdown.
 
-### Pair a Mac for project or ad hoc chats
-
-The coordinator stores the chat and forwards turns over a connection the Mac opens. One pairing key identifies one Mac. The owner can send prompts from the iPad or any other signed-in browser. The worker runs the Mac's own `pig` with the Mac user's credentials, tools, skills and MCP configuration. The normal desktop chat list is still local. Open the coordinator URL on either device for the shared list.
-
-1. **Coordinator** — In this directory run `openssl rand -hex 32` once. Set `PIG_ROAM_PAIR_KEY` to the result in your private Compose environment and keep the same key across restarts. Run `docker compose up --build -d`. Pairing is off when the key is absent. Use a distinct key for each coordinator. Changing the key disconnects existing Mac chats from their destination.
-2. **Proxy** — Forward WebSocket upgrades on `/api/mac/connect` with the original Host, Origin and Authorization headers. If your proxy requires a browser login, give just this endpoint a machine-access rule. Roam checks the worker bearer key before upgrading. Keep the rest of the site behind your normal login.
-3. **Mac** — Install and sign into PiG, then build this checkout with `make build`. Save the following as `~/.config/pig-roam/mac.json` with permissions `0600`. Use the origin of your coordinator, the same key and the absolute path printed by `command -v pig`. Leave projects empty for ad hoc work. To share a checkout, set projects to an object such as `{"Design":"/Users/me/Code/design"}`. Remove any commands that aren't installed.
-
-```json
-{
-  "coordinator": "https://roam.example.org",
-  "key": "PASTE_THE_GENERATED_KEY_HERE",
-  "pig": "/Users/me/.local/bin/pig",
-  "projects": {},
-  "commands": {
-    "SolidCraft": "/Applications/SolidCraft.app/Contents/MacOS/solidcraft-cli"
-  }
-}
-```
-
-4. **Connect** — Quit any running copy of Roam, then launch the new desktop build from the same terminal environment that runs your tools.
-
-```sh
-PIG_ROAM_WORKER_CONFIG="$HOME/.config/pig-roam/mac.json" ./dist/pig-roam
-```
-
-   For a worker without a desktop window, use `./dist/pig-roam-cli worker "$HOME/.config/pig-roam/mac.json"`. Run one worker at a time. The Mac needs outbound HTTPS access and must stay awake. No inbound Mac port or SSH login is needed.
-5. **iPad** — Open the coordinator, choose **Mac** in the inspector, refresh, and choose **No project** or a shared folder. Tap **New chat on Mac**. Try “Use SolidCraft to list the installed modeling guides and tell me your working directory.” A successful ad hoc chat uses its own `~/.pig-roam/paired/<session>/scratch` directory on the Mac. Reopening that chat reuses the directory and the agent session. New chats have separate sessions, including when they use the same checkout.
-
-The Mac advertises command names and adds their executable paths to the local agent's instructions. It can use the shell to run them. This grants the coordinator and its owner the capabilities of the Mac agent. The folder picker chooses a starting directory. It does not sandbox a shell or restrict it to those commands. Use a separate macOS account if you want a separate permission boundary. Protect the pairing file and keep it outside shared repositories.
-
-This first rollout supports text turns, streaming, stop and queued follow-ups. Stop a turn before replacing it. Mac chats have no attachments, transcript branching or rewind. The coordinator's file browser and terminal still operate on the coordinator. If the Mac is offline the prompt is refused. If the connection breaks during a turn the worker cancels it and reconnects without replaying it. Check any partially completed work before sending again. The coordinator retains the chat, and the Mac retains local session and scratch files.
-
 ### Docker skin selection
 
 From `apps/pig-roam`, choose the initial workspace layout when building the coordinator:
@@ -155,3 +122,14 @@ The image supplies the selected layout with the stock `pig` agent. Its original
 agent's tools and capabilities require that separate harness. The layout is
 installed at startup even with an existing home volume. Each browser remembers
 its choice under Preferences → Appearance → Skin for that image layout.
+
+### Docker skills and extensions
+
+Set `PIG_ROAM_SKILLS` and `PIG_ROAM_EXTENSIONS` to install skills and PiG packages into the coordinator at startup. In `apps/pig-roam/.env` or the environment before `docker compose up`:
+
+```sh
+PIG_ROAM_SKILLS='danyuchn/asd-ste100-skill obra/superpowers'
+PIG_ROAM_EXTENSIONS='git:github.com/DietrichGebert/ponytail'
+```
+
+`PIG_ROAM_SKILLS` holds package names for `npx skills add`. The container installs each skill globally into `~/.agents/skills`, where PiG finds user skills. `PIG_ROAM_EXTENSIONS` holds package sources for `pig install`, such as `git:` or `npm:` sources. Separate entries with spaces or commas. The container installs them once for each change of the two values, and retries an entry that fails on the next start. The home volume keeps the installed files. For a standalone run, pass both variables with `docker run -e`.

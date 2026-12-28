@@ -40,7 +40,6 @@ var staticFS embed.FS
 
 // Config configures the PiG Roam HTTP server.
 type Config struct {
-	PairKey             string
 	Host                string
 	Port                int
 	PublicURL           string
@@ -59,7 +58,6 @@ type Config struct {
 
 // Server serves the PiG Roam multi-harness web UI and REST/SSE API.
 type Server struct {
-	mac       pairedMac
 	cfg       Config
 	runner    *harness.Runner
 	terminals *terminalManager
@@ -378,8 +376,6 @@ func (s *Server) RegisteredRoutes() []RegisteredRoute {
 func (s *Server) registerRoutes() {
 	// Public shell, static bundle/asset, health, and sign-in/sign-out routes.
 	s.registerRoute("/", AudiencePublic, s.handleIndex)
-	s.registerRoute("/api/mac/connect", AudiencePublic, s.handleMacConnect)
-	s.registerRoute("/api/mac/projects", AudienceOwner, s.handleMacProjects)
 	s.registerRoute("/classic", AudiencePublic, s.handleClassicIndex)
 	s.registerRoute("/classic.css", AudiencePublic, s.handleClassicCSS)
 	for _, script := range []string{"/classic.js", "/terminal-input.js", "/terminal-screen.js", "/terminal-pane.js"} {
@@ -1446,9 +1442,6 @@ func (s *Server) handleDurableConversations(w http.ResponseWriter, r *http.Reque
 			CWD   string `json:"cwd"`
 			// Scratch asks for an empty folder of its own: a chat without a project.
 			Scratch bool `json:"scratch"`
-			Mac     *struct {
-				Project string `json:"project"`
-			} `json:"mac"`
 			// Project is the folder of the project the session belongs to when it works in another one.
 			Project string `json:"project"`
 		}
@@ -1456,16 +1449,6 @@ func (s *Server) handleDurableConversations(w http.ResponseWriter, r *http.Reque
 			if !decodeOptional(w, r, 64*1024, &req) {
 				return
 			}
-		}
-		var dest runtime.PairedDestination
-		if req.Mac != nil {
-			var err error
-			dest, err = s.newMacDestination(req.Mac.Project)
-			if err != nil {
-				writeJSONError(w, 409, err.Error())
-				return
-			}
-			req.CWD, req.Project, req.Scratch = "", "", true
 		}
 		cwd := s.currentCWD()
 		if explicit := strings.TrimSpace(req.CWD); explicit != "" {
@@ -1498,13 +1481,7 @@ func (s *Server) handleDurableConversations(w http.ResponseWriter, r *http.Reque
 			caller, _, _ := s.callerForRequest(r)
 			model = s.defaultModelFor(ctx, caller, cmp.Or(project, cwd), s.modelsInTime(ctx))
 		}
-		var conv runtime.DurableConversationSummary
-		var err error
-		if dest.Machine != "" {
-			conv, err = s.cfg.Runtime.CreatePairedChat(ctx, req.Title, cwd, dest)
-		} else {
-			conv, err = s.cfg.Runtime.CreateDurableConversationIn(ctx, req.Title, cwd, project)
-		}
+		conv, err := s.cfg.Runtime.CreateDurableConversationIn(ctx, req.Title, cwd, project)
 		if err == nil {
 			conv, err = s.cfg.Runtime.SetDurableConversationModel(ctx, conv.ID, model)
 		}

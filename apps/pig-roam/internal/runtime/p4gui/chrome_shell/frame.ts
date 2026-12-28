@@ -481,9 +481,6 @@ export function mountFrame(container: HTMLElement, { shell }: ViewContext, prefe
     closePanel();
     openMenu("Add a view", [
       ...addable.filter((p) => !groupOf(area.tree, p.id) && (p !== panes[5] || find(p.id))).map((p) => button(`add-${p.action}`, p.label, () => selectPane(p, { group }), p.action as Glyph)),
-      // Product extension: make the installed chat inspectors reachable from the touch menu.
-      ...tools.filter((v) => v.id === "pig-roam.mac.inspector").map((v) =>
-        button("add-" + v.id, v.title, () => { closeMenu(); addedFrom = trigger; showInspector(v.id); }, "inspector")),
       button("inspector", "Side panel", () => { closeMenu(); addedFrom = trigger; toggleInspector(); }, "inspector"),
     ], place, trigger);
   }
