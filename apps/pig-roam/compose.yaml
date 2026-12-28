@@ -7,7 +7,7 @@ services:
     init: true
     restart: unless-stopped
     environment:
-      PIG_ROAM_SKILLS: 'danyuchn/asd-ste100-skill obra/superpowers'
+      PIG_ROAM_SKILLS: "${PIG_ROAM_SKILLS-danyuchn/asd-ste100-skill obra/superpowers}"
       PIG_ROAM_EXTENSIONS: ${PIG_ROAM_EXTENSIONS:-}
     ports:
       - "127.0.0.1:8799:8799"

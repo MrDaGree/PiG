@@ -20,7 +20,13 @@ FROM node:26-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git openssh-client ripgrep bash curl \
     && rm -rf /var/lib/apt/lists/* \
     && useradd -m -s /bin/bash -u 10001 roam && install -d -o roam -g roam /workspace /home/roam/.pig-roam
-COPY --from=build /out/ /usr/local/bin/
+COPY plugins/pi-ast-grep/package*.json /opt/roam-plugins/pi-ast-grep/
+RUN cd /opt/roam-plugins/pi-ast-grep && npm ci --no-audit --no-fund \
+    && node_modules/.bin/ast-grep --version | grep -Fx 'ast-grep 0.43.0'
+COPY plugins/ /opt/roam-plugins/
+COPY --from=build /out/pig /opt/roam-plugins/pig
+COPY --from=build /out/pig-roam /usr/local/bin/
+COPY --chmod=755 plugins/pig.sh /usr/local/bin/pig
 COPY --from=skin /skin/ /opt/roam-skin/
 COPY docker-entrypoint.sh /usr/local/bin/pig-roam-entrypoint
 ARG PIG_ROAM_SKIN=default

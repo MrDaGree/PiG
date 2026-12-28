@@ -1,0 +1,14 @@
+{
+  "name": "@pig-roam/pi-ast-grep",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Read-only ast-grep structural search: a PiG CLI ast_grep tool extension for PiG Roam",
+  "main": "./index.ts",
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
+  "dependencies": {
+    "@ast-grep/cli": "0.43.0"
+  }
+}

@@ -125,6 +125,27 @@ its choice under Preferences → Appearance → Skin for that image layout.
 
 ### Docker skills and extensions
 
+The Docker image includes two PiG extensions for Roam chat. They load from
+`/opt/roam-plugins` on each print turn, including with an existing home volume.
+No inspector tabs or separate plugin installation are needed.
+
+- Ask “Use ast_grep to find calls matching console.log($MSG) in src.” The
+  agent discovers the read-only tool via `tool_search` and runs structural
+  searches or YAML scans through `codemode`. The image pins ast-grep 0.43.0.
+- Send `/ponytail lite`, `/ponytail full`, `/ponytail ultra`, or `/ponytail off`
+  as a chat message. Check with `/ponytail status`. An explicit mode belongs
+  to that conversation. `/ponytail default lite` sets the shared default
+  for sessions without an override. The initial default is full.
+  Try `/ponytail-review HEAD` or `/ponytail-audit` for a one-time workflow.
+  Commands run through the configured model and consume a turn.
+
+To test both through the Roam chat API with a local model fixture, run
+from this directory after building the coordinator:
+
+```sh
+docker run --rm --network none --entrypoint node -v "$PWD/scripts/install/plugins.test.mjs:/test.mjs:ro" "$(docker compose images -q coordinator)" --test /test.mjs
+```
+
 Set `PIG_ROAM_SKILLS` and `PIG_ROAM_EXTENSIONS` to install skills and PiG packages into the coordinator at startup. In `apps/pig-roam/.env` or the environment before `docker compose up`:
 
 ```sh
