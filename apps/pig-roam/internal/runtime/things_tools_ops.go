@@ -35,13 +35,23 @@ type WorkspaceThing struct {
 	Pinned      bool   `json:"pinned"`
 }
 
+// ExtensionTool describes an extension registration seen during a PiG turn.
+type ExtensionTool struct {
+	Name        string `json:"name"`
+	Source      string `json:"source"`
+	Description string `json:"description"`
+	Exposure    string `json:"exposure"`
+	Enabled     bool   `json:"enabled"`
+}
+
 // ToolsPolicy configures which agent tool groups are enabled in tools_policy.json.
 type ToolsPolicy struct {
-	Read  bool `json:"read"`
-	Write bool `json:"write"`
-	Edit  bool `json:"edit"`
-	Bash  bool `json:"bash"`
-	MCP   bool `json:"mcp"`
+	DisabledExtensions map[string]ExtensionTool `json:"-"`
+	Read               bool                     `json:"read"`
+	Write              bool                     `json:"write"`
+	Edit               bool                     `json:"edit"`
+	Bash               bool                     `json:"bash"`
+	MCP                bool                     `json:"mcp"`
 }
 
 type legacyThingsFilePayload struct {
@@ -49,7 +59,8 @@ type legacyThingsFilePayload struct {
 }
 
 type toolsPolicyFilePayload struct {
-	Ticks ToolsPolicy `json:"ticks"`
+	DisabledExtensions map[string]ExtensionTool `json:"disabledExtensions,omitempty"`
+	Ticks              ToolsPolicy              `json:"ticks"`
 }
 
 func defaultWorkspaceThings() []WorkspaceThing {
@@ -468,6 +479,7 @@ func (r *Runtime) GetToolsPolicy() ToolsPolicy {
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return defaultToolsPolicy()
 	}
+	payload.Ticks.DisabledExtensions = payload.DisabledExtensions
 	return payload.Ticks
 }
 
@@ -477,7 +489,7 @@ func (r *Runtime) UpdateToolsPolicy(policy ToolsPolicy) (ToolsPolicy, error) {
 	if err != nil {
 		return ToolsPolicy{}, err
 	}
-	raw, err := json.MarshalIndent(toolsPolicyFilePayload{Ticks: policy}, "", "  ")
+	raw, err := json.MarshalIndent(toolsPolicyFilePayload{Ticks: policy, DisabledExtensions: policy.DisabledExtensions}, "", "  ")
 	if err != nil {
 		return ToolsPolicy{}, fmt.Errorf("encode tools policy: %w", err)
 	}

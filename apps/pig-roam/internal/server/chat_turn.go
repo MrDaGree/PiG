@@ -457,7 +457,7 @@ func (s *Server) runTurn(ctx context.Context, run *chatRun, said runtime.Durable
 		Model:          turn.model,
 		ThinkingLevel:  thinkingLevelFor(h, turn.thinkingLevel),
 		ExtraArgs:      h.Args,
-		Env:            s.agentKeys(turn.model),
+		Env:            s.turnEnv(turn.model),
 		ToolsOff:       s.toolsOff(),
 		PromptArgs:     promptArgs,
 		FileArgs:       images,

@@ -125,6 +125,13 @@ its choice under Preferences → Appearance → Skin for that image layout.
 
 ### Docker skills and extensions
 
+After a PiG chat starts, open **Global → Settings → Agent tools** to see
+the extension tools PiG registered. Each switch applies to subsequent turns
+across the coordinator, including scheduled turns. Reopen Settings after
+running a turn with a newly installed extension. See the
+[extension integration guide](docs/plugin-authoring.md#using-a-pig-extension-in-docker)
+for discovery, scope and troubleshooting.
+
 The Docker image includes two PiG extensions for Roam chat. They load from
 `/opt/roam-plugins` on each print turn, including with an existing home volume.
 No inspector tabs or separate plugin installation are needed.

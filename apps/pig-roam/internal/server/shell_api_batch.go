@@ -1221,7 +1221,7 @@ func (s *Server) handleSchedules(w http.ResponseWriter, r *http.Request) {
 					CWD:         cwd,
 					Model:       task.Model,
 					ExtraArgs:   chosen.Args,
-					Env:         s.agentKeys(task.Model),
+					Env:         s.turnEnv(task.Model),
 					ToolsOff:    s.toolsOff(),
 					PromptArgs:  promptArgs,
 					Interactive: false,

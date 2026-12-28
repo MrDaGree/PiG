@@ -7,7 +7,8 @@ for arg do
     case "$arg" in
         --) break ;;
         -p|--print)
-            exec "$root/pig" --tools +codemode,+tool_search --extension "$root/pi-ast-grep/index.ts" \
+            exec "$root/pig" --tools +codemode,+tool_search --extension "$root/tool-inventory.mjs" \
+                --extension "$root/pi-ast-grep/index.ts" \
                 --extension "$root/ponytail/pi-extension/index.js" \
                 --skill "$root/ponytail/skills" "$@"
             ;;

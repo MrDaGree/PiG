@@ -7,6 +7,14 @@ import { createIcon, el } from "./dom.ts";
 import { dismissable } from "./popup.ts";
 import { type CodingShellLike, type IconName, MSG } from "./types.ts";
 
+interface ExtensionTool {
+  name: string;
+  source: string;
+  exposure: string;
+  description: string;
+  enabled: boolean;
+}
+
 interface SettingsLink {
   readonly id: string;
   readonly label: string;
@@ -300,43 +308,67 @@ export function renderGlobalSettings(opts: GlobalSettingsOptions): HTMLElement {
   // The agent's tools, each with its switch.
   const toolRows = el("div", { className: "pgc-set-group" });
   let ticks: Record<string, boolean> | undefined;
+  let extensions: ExtensionTool[] = [];
   let toolError = "";
+  let savingTool = false;
   const paintTools = () => {
     if (!ticks) return toolRows.replaceChildren();
-    const rows = TOOLS.filter((tool) => ticks![tool.id] !== undefined).map((tool) => {
+    const tools: {id: string; label: string; icon: IconName; extension?: ExtensionTool}[] =
+      TOOLS.filter((tool) => typeof ticks![tool.id] === "boolean");
+    for (const extension of extensions) {
+      tools.push({id: extension.name, label: extension.name, icon: "plugin", extension});
+    }
+    const rows = tools.map((tool) => {
+      const {extension} = tool;
       const box = el("input", {
         className: "pgc-set-switch",
         attrs: { type: "checkbox", role: "switch", "aria-label": tool.label },
         dataset: { codingSettingsTool: tool.id },
       });
-      box.checked = ticks![tool.id];
+      box.checked = extension?.enabled ?? ticks![tool.id];
       box.addEventListener("change", async () => {
-        const before = ticks!;
-        ticks = { ...before, [tool.id]: box.checked };
+        if (savingTool) {
+          box.checked = extension?.enabled ?? ticks![tool.id];
+          return;
+        }
+        savingTool = true;
+        const patch = extension
+          ? { extension: { name: tool.id, enabled: box.checked } }
+          : { ticks: { [tool.id]: box.checked } };
         box.disabled = true;
         toolError = "";
         try {
           const res = await shell.apiFetch!<{ ticks?: Record<string, boolean> }>("/api/tools", {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ticks: { [tool.id]: box.checked } }),
+            body: JSON.stringify(patch),
           });
           if (res?.ticks) ticks = res.ticks;
+          if (extension) extension.enabled = box.checked;
         } catch (err: any) {
-          ticks = before;
           toolError = String(err?.message || err);
+        } finally {
+          savingTool = false;
         }
         if (left) return;
         paintTools();
         (toolRows.querySelector(`[data-coding-settings-tool="${tool.id}"]`) as HTMLElement | null)?.focus();
       });
+      const label = el("span", { className: "pgc-set-label", text: tool.label });
+      if (extension) {
+        label.classList.add("pgc-set-extension");
+        const exposure = extension.exposure === "codemode" ? "Deferred via codemode" : extension.exposure;
+        label.appendChild(el("small", { text: [extension.source, exposure].filter(Boolean).join(" · ") }));
+        label.appendChild(el("small", { text: extension.description }));
+      }
       return el("label", {
         className: "pgc-set-row pgc-set-inner",
-        children: [createIcon(tool.icon), el("span", { className: "pgc-set-label", text: tool.label }), el("span", { className: "pgc-set-end", children: [box] })],
+        children: [createIcon(tool.icon), label, el("span", { className: "pgc-set-end", children: [box] })],
       });
     });
     if (toolError) rows.push(el("p", { className: "pgc-set-note", attrs: { role: "alert" }, text: toolError }) as any);
-    const on = Object.values(ticks).filter(Boolean).length;
+    if (extensions.length) rows.push(el("p", { className: "pgc-set-note", text: "Extension switches apply to new turns across all chats." }) as any);
+    const on = tools.filter(tool => tool.extension?.enabled ?? ticks![tool.id]).length;
     toolRows.replaceChildren(...foldRow({ id: "tools", label: MSG.agentTools, icon: "robot", rows, count: String(on) }));
   };
 
@@ -488,9 +520,10 @@ export function renderGlobalSettings(opts: GlobalSettingsOptions): HTMLElement {
     const value = values.get("profile");
     if (value) value.textContent = res?.me?.name ?? "";
   });
-  void ask<{ ticks?: Record<string, boolean> }>("/api/tools").then((res) => {
+  void ask<{ ticks?: Record<string, boolean>; extensions?: ExtensionTool[] }>("/api/tools").then((res) => {
     if (left || !res?.ticks) return;
     ticks = res.ticks;
+    extensions = res.extensions ?? [];
     paintTools();
   });
   if (views.has(PROVIDERS)) void readProviders();

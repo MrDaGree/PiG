@@ -1019,3 +1019,37 @@ func TestMinimalModeDisablesAdditiveServerOps(t *testing.T) {
 		t.Errorf("minimal mode GET .../export = %d, want 404", r.StatusCode)
 	}
 }
+
+func TestExtensionSwitchesRoundTrip(t *testing.T) {
+	ts, rt, _ := startM3TestServer(t, "extension-switches", true)
+	path := filepath.Join(rt.DataDir(), "extension-tools.json")
+	if err := os.WriteFile(path, []byte(`[{"name":"docs_lookup","source":"docs","exposure":"direct"},{"name":"read"},{"name":"*"},{"name":"a,b"}]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	update := func(name string, on bool, want int) {
+		t.Helper()
+		res, raw := doJSONRequest(t, ts.Client(), http.MethodPut, ts.URL+"/api/tools", map[string]any{"extension": map[string]any{"name": name, "enabled": on}})
+		if res.StatusCode != want {
+			t.Fatalf("%s = %d: %s", name, res.StatusCode, raw)
+		}
+	}
+	for _, name := range []string{"read", "*", "a,b", "missing"} {
+		update(name, false, http.StatusBadRequest)
+	}
+	update("docs_lookup", false, http.StatusOK)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	res, raw := doJSONRequest(t, ts.Client(), http.MethodPut, ts.URL+"/api/tools", map[string]any{"ticks": map[string]bool{"bash": false}})
+	if res.StatusCode != http.StatusOK {
+		t.Fatal(string(raw))
+	}
+	policy := rt.GetToolsPolicy()
+	if policy.Bash || policy.DisabledExtensions["docs_lookup"].Source != "docs" {
+		t.Fatalf("lost policy: %+v", policy)
+	}
+	update("docs_lookup", true, http.StatusOK)
+	if policy := rt.GetToolsPolicy(); policy.Bash || len(policy.DisabledExtensions) != 0 {
+		t.Fatalf("lost policy: %+v", policy)
+	}
+}

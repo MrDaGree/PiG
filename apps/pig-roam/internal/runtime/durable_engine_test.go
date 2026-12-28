@@ -8,6 +8,7 @@ import (
 	dh "github.com/Pi-in-Go/PiG/durable/harness"
 	"os"
 	"path/filepath"
+	"reflect"
 	goruntime "runtime"
 	"strings"
 	"testing"
@@ -411,7 +412,7 @@ func TestToolsPolicyPersistence(t *testing.T) {
 	}
 
 	got := rt.GetToolsPolicy()
-	if got != updated {
+	if !reflect.DeepEqual(got, updated) {
 		t.Fatalf("GetToolsPolicy() = %+v, want %+v", got, updated)
 	}
 }

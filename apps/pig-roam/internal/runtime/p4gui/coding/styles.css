@@ -1796,6 +1796,18 @@ button.pgc-set-row {
   white-space: nowrap;
 }
 
+.pgc-set-extension {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-block: 6px;
+}
+
+.pgc-set-extension small {
+  display: block;
+  color: var(--text-muted, #a0b5ac);
+  line-height: 1.4;
+}
+
 .pgc-set-end {
   flex: 1;
   min-width: 0;

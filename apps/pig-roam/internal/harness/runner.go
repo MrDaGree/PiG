@@ -610,6 +610,9 @@ func (r *Runner) Run(ctx context.Context, req RunRequest, emit func(StreamEvent)
 	cmd := exec.CommandContext(runCtx, req.BinaryPath, args...)
 	if len(req.Env) > 0 {
 		cmd.Env = append(os.Environ(), req.Env...)
+		if len(req.ToolsOff) > 0 {
+			cmd.Env = append(cmd.Env, "PIG_ROAM_EXCLUDED_TOOLS="+strings.Join(req.ToolsOff, ","))
+		}
 	}
 	if req.CWD != "" {
 		cmd.Dir = req.CWD

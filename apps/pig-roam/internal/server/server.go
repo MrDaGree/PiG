@@ -58,6 +58,7 @@ type Config struct {
 
 // Server serves the PiG Roam multi-harness web UI and REST/SSE API.
 type Server struct {
+	toolsMu   sync.Mutex
 	cfg       Config
 	runner    *harness.Runner
 	terminals *terminalManager
@@ -2023,6 +2024,11 @@ func (s *Server) toolsOff() []string {
 			off = append(off, tool.name)
 		}
 	}
+	for name := range policy.DisabledExtensions {
+		if validExtensionName(name) {
+			off = append(off, name)
+		}
+	}
 	return off
 }
 
@@ -2035,10 +2041,14 @@ func (s *Server) handleTools(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		policy := s.cfg.Runtime.GetToolsPolicy()
 		writeJSON(w, http.StatusOK, map[string]any{
-			"ticks": policy,
+			"ticks": policy, "extensions": s.extensionTools(policy),
 		})
 	case http.MethodPut:
 		var req struct {
+			Extension *struct {
+				Name    string `json:"name"`
+				Enabled *bool  `json:"enabled"`
+			} `json:"extension"`
 			Ticks *struct {
 				Read  *bool `json:"read"`
 				Write *bool `json:"write"`
@@ -2056,7 +2066,32 @@ func (s *Server) handleTools(w http.ResponseWriter, r *http.Request) {
 			writeDecodeError(w, err)
 			return
 		}
+		s.toolsMu.Lock()
+		defer s.toolsMu.Unlock()
 		policy := s.cfg.Runtime.GetToolsPolicy()
+		if change := req.Extension; change != nil {
+			found := false
+			for _, tool := range s.extensionTools(policy) {
+				if tool.Name != change.Name || change.Enabled == nil {
+					continue
+				}
+				found = true
+				if *change.Enabled {
+					delete(policy.DisabledExtensions, tool.Name)
+				} else {
+					if policy.DisabledExtensions == nil {
+						policy.DisabledExtensions = make(map[string]runtime.ExtensionTool)
+					}
+					tool.Enabled = false
+					policy.DisabledExtensions[tool.Name] = tool
+				}
+				break
+			}
+			if !found {
+				writeJSONError(w, http.StatusBadRequest, "unknown extension tool or missing enabled state")
+				return
+			}
+		}
 		apply := func(read, write, edit, bash, mcp *bool) {
 			if read != nil {
 				policy.Read = *read

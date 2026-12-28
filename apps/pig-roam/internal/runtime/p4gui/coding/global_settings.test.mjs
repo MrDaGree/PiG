@@ -128,6 +128,21 @@ describe("Global's settings", () => {
     assert.ok(page.view.textContent.includes("Owner only"));
   });
 
+  it("shows discovered extension tools and sends only the chosen switch", async () => {
+    const tool = { name: "lookup", source: "docs", exposure: "codemode", enabled: true, description: "Look up a page" };
+    const page = await settings({ answers: { ...ANSWERS, "/api/tools": { ticks: { bash: true }, extensions: [tool] } } });
+    page.open("tools").click();
+    const selector = '[data-coding-settings-tool="lookup"]';
+    const input = page.at(selector);
+    assert.ok(input.checked);
+    assert.ok(page.view.textContent.includes("Look up a page"));
+    input.checked = false;
+    input.dispatchEvent(new Event("change"));
+    await settle();
+    assert.deepEqual(page.log.at(-1), ["PUT", "/api/tools", { extension: { name: "lookup", enabled: false } }]);
+    assert.equal(page.at(selector).checked, false);
+  });
+
   it("gives each provider its row and menu, several of them under one row", async () => {
     let here = [provider("b", "Beta"), provider("a", "Alpha", true)];
     const page = await settings({ answers: { ...ANSWERS, "/api/providers/setup": () => ({ providers: here }) } });

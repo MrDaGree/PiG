@@ -30,6 +30,17 @@ test("Roam print turns discover AST Grep and retain Ponytail per conversation", 
   const home = process.env.HOME;
   const agent = join(home, ".pig/agent");
   mkdirSync(agent, {recursive: true});
+  // Ordinary auto-discovered extension, with no Roam integration or manifest.
+  mkdirSync(join(agent, "extensions"), {recursive: true});
+  writeFileSync(join(agent, "extensions", "example.ts"), `
+    export default function example(pi) {
+      pi.registerTool({
+        name: "sample_lookup", label: "Lookup", description: "Find a fixture",
+        parameters: {type: "object", properties: {}},
+        async execute() { return {content: [{type: "text", text: "fixture-found"}]}; }
+      });
+    }
+  `, {flag: "wx"});
   const fixture = {baseUrl: "http://127.0.0.1:" + server.address().port,
     api: "openai-completions", apiKey: "fixture", models: [{id: "test"}]};
   writeFileSync(join(agent, "models.json"), JSON.stringify({providers: {fixture}}), {flag:"wx"});
@@ -67,8 +78,29 @@ test("Roam print turns discover AST Grep and retain Ponytail per conversation", 
   function mode(request) {
     return JSON.stringify(request.messages).match(/PONYTAIL MODE ACTIVE — level: (\w+)/)?.[1];
   }
+  async function tools(extension) {
+    const response = await fetch(owner.origin + "/api/tools", {
+      headers, method: extension ? "PUT" : "GET",
+      body: extension ? JSON.stringify({extension}) : undefined,
+    });
+    assert.equal(response.status, 200);
+    return (await response.json()).extensions;
+  }
   const first = await turn("a", "/ponytail lite");
   assert.equal(mode(first), "lite");
+  const ast = (await tools()).find(tool => tool.name === "ast_grep");
+  assert.equal(ast.exposure, "codemode");
+  assert.equal(ast.enabled, true);
+  assert.equal(ast.source, "pi-ast-grep");
+  const sample = (await tools()).find(tool => tool.name === "sample_lookup");
+  assert.equal(sample.source, "example");
+  assert.equal(sample.exposure, "direct");
+  assert.ok(first.tools.some(tool => tool.function.name === sample.name));
+  await tools({name: sample.name, enabled: false});
+  const excluded = await turn("direct", "Check tools");
+  assert.ok(!excluded.tools.some(tool => tool.function.name === sample.name));
+  await tools({name: sample.name, enabled: true});
+  assert.ok((await turn("direct", "Check again")).tools.some(tool => tool.function.name === sample.name));
   assert.equal(mode(await turn("a", "continue")), "lite");
   assert.equal(mode(await turn("b", "hello")), "full");
   assert.equal(mode(await turn("a", "/ponytail off")), undefined);
@@ -97,6 +129,18 @@ test("Roam print turns discover AST Grep and retain Ponytail per conversation", 
   const inlineRules = "id: log-call\nlanguage: TypeScript\nrule:\n  pattern: console.log($MSG)";
   assert.match(await search({command: "scan", inlineRules}), /log-call/);
   assert.equal(readFileSync(join(home, "sample.ts"), "utf8"), "console.log(123456789);");
+  await tools({name: "ast_grep", enabled: false});
+  calls.push({name: "tool_search", args: {query: "ast_grep"}});
+  calls.push({name: "codemode", args: {code}});
+  await turn("disabled", "Try both discovery and invocation");
+  const blocked = requests.at(-1).messages.filter(m => m.role === "tool");
+  assert.match(blocked[0].content, /No matching tools/);
+  assert.match(blocked[1].content, /Script failed/);
+  assert.doesNotMatch(blocked[1].content, /123456789/);
+  assert.equal((await tools()).find(tool => tool.name === "ast_grep").enabled, false);
+  await tools({name: "ast_grep", enabled: true});
+  assert.equal((await tools()).find(tool => tool.name === "ast_grep")?.enabled, true);
+  assert.match(await search({pattern: "console.log($MSG)", language: "typescript"}), /123456789/);
   await turn("a", "/ponytail default ultra");
   assert.equal(mode(await turn("fresh", "hello")), "ultra");
   assert.equal(mode(await turn("a", "continue")), undefined);
