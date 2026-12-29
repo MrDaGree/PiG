@@ -43,6 +43,7 @@ func (r *Runtime) watchPluginHost(app *chordapp.App, node *plugins.NodeHost) {
 	if err == nil || r.closed || r.chordApp != app || r.pluginHostError != "" {
 		return
 	}
+	r.stopCoordinatorLives()
 	r.pluginHostError = "The plugins' process stopped: " + err.Error()
 	r.lastApplyError = r.pluginHostError + "\nApply starts it again."
 	name, why := r.endedBy(err)

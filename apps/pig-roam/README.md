@@ -52,7 +52,7 @@ On a server without a screen, `pig-roam start` runs it in the background and pri
 ## Guides
 
 - [Using PiG Roam](docs/guide.md): sign-in, phones and other computers, updating, your data, and what to do when something is wrong
-- [Plugins](docs/plugins.md) and [writing your own](docs/plugin-authoring.md)
+- [Plugins](docs/plugins.md), including [Memory, Scheduling and Webhooks](docs/plugins.md#memory-scheduling-and-webhooks), and [writing your own](docs/plugin-authoring.md)
 - [Skins](docs/skin-shell-api.md)
 - [How it differs from Pi Roam](docs/parity/DIVERGENCES.md)
 

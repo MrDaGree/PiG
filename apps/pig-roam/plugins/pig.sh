@@ -3,6 +3,10 @@
 # the persistent home so rebuilding updates them even on existing volumes.
 set -eu
 root=/opt/roam-plugins
+# Automated turns receive their complete grant from the coordinator.
+if [ "${PIG_ROAM_AUTOMATED_TURN:-}" = "1" ]; then
+    exec "$root/pig" "$@"
+fi
 for arg do
     case "$arg" in
         --) break ;;

@@ -58,13 +58,16 @@ type Config struct {
 
 // Server serves the PiG Roam multi-harness web UI and REST/SSE API.
 type Server struct {
-	toolsMu   sync.Mutex
-	cfg       Config
-	runner    *harness.Runner
-	terminals *terminalManager
-	mux       *http.ServeMux
-	routes    []RegisteredRoute
-	http      *http.Server
+	admissionMu sync.RWMutex
+	pluginMu    sync.Mutex
+	pluginRuns  map[string]*chatRun
+	toolsMu     sync.Mutex
+	cfg         Config
+	runner      *harness.Runner
+	terminals   *terminalManager
+	mux         *http.ServeMux
+	routes      []RegisteredRoute
+	http        *http.Server
 
 	cwdMu            sync.RWMutex
 	activeCWD        string
@@ -167,6 +170,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	s.updates = newUpdates(cfg)
 	s.life, s.endLife = context.WithCancel(context.Background())
+	if cfg.Runtime != nil {
+		cfg.Runtime.SetPluginTurnHandler(s.pluginTurn)
+	}
 	s.cleanAttachmentsAtStart()
 	s.registerRoutes()
 	s.http = &http.Server{
@@ -434,6 +440,7 @@ func (s *Server) registerRoutes() {
 	s.registerRoute("/api/runtime/stop", AudienceOwner, s.guardMutation(s.handleRuntimeStop))
 	s.registerRoute("/api/update", AudienceOwner, s.guardMutation(s.handleUpdate))
 	s.registerRoute("/api/update/restart", AudienceOwner, s.guardMutation(s.handleUpdateRestart))
+	s.registerRoute("/api/plugin-actions/{plugin}", AudienceOwner, s.guardMutation(s.handleCoordinator))
 	s.registerRoute("/api/plugins", AudienceOwner, s.handlePlugins)
 	s.registerRoute("/api/plugins/apply", AudienceOwner, s.guardMutation(s.handlePluginsApply))
 	s.registerRoute("/api/fleet", AudienceOwner, s.handleFleet)
@@ -1443,6 +1450,7 @@ func (s *Server) handleDurableConversations(w http.ResponseWriter, r *http.Reque
 			CWD   string `json:"cwd"`
 			// Scratch asks for an empty folder of its own: a chat without a project.
 			Scratch bool `json:"scratch"`
+			Private bool `json:"private"`
 			// Project is the folder of the project the session belongs to when it works in another one.
 			Project string `json:"project"`
 		}
@@ -1482,7 +1490,11 @@ func (s *Server) handleDurableConversations(w http.ResponseWriter, r *http.Reque
 			caller, _, _ := s.callerForRequest(r)
 			model = s.defaultModelFor(ctx, caller, cmp.Or(project, cwd), s.modelsInTime(ctx))
 		}
-		conv, err := s.cfg.Runtime.CreateDurableConversationIn(ctx, req.Title, cwd, project)
+		create := s.cfg.Runtime.CreateDurableConversationIn
+		if req.Private {
+			create = s.cfg.Runtime.CreatePrivateConversation
+		}
+		conv, err := create(ctx, req.Title, cwd, project)
 		if err == nil {
 			conv, err = s.cfg.Runtime.SetDurableConversationModel(ctx, conv.ID, model)
 		}
@@ -1522,6 +1534,22 @@ func (s *Server) handleDurableConversationSubroute(w http.ResponseWriter, r *htt
 	action := parts[1]
 
 	switch action {
+	case "private":
+		s.admissionMu.Lock()
+		defer s.admissionMu.Unlock()
+		if r.Method != http.MethodPost {
+			writeJSONError(w, 405, "POST required")
+			return
+		}
+		if live := s.chatStateOf(conversationKey(convID)); live.RunID != "" || len(live.Queued) > 0 {
+			writeJSONError(w, 409, "wait for the current turn")
+			return
+		}
+		if err := s.cfg.Runtime.KeepConversationPrivate(r.Context(), convID); err != nil {
+			s.writeError(w, 400, err)
+			return
+		}
+		writeJSON(w, 200, map[string]bool{"private": true})
 	case "fork":
 		s.handleDurableConversationFork(w, r, convID)
 	case "rewind":

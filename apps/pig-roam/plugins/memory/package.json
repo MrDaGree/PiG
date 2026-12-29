@@ -1,0 +1,11 @@
+{
+  "name": "@pig-roam/memory",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "pi": {
+    "extensions": [
+      "./index.mjs"
+    ]
+  }
+}

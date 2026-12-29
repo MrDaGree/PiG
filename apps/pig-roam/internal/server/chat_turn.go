@@ -46,32 +46,38 @@ type chatQuote struct {
 
 // chatTurn is one message to an agent and where it runs, ready to start.
 type chatTurn struct {
-	harness       fleet.Harness
-	prompt        string // with its quote, snippets and files written in
-	images        []string
-	conversation  string // a saved conversation's id, or empty
-	cwd           string // as asked; empty for the conversation's own
-	sessionPath   string
-	model         string
-	thinkingLevel string
-	interactive   bool
-	told          []string      // what this turn's agent must know besides its instructions
-	signIn        base.SignInId // whose sign-in runs it: revoked, its runs end
-	by            writer
-	nonOwner      bool
+	privateContext string // coordinator-issued scope for installed prompt extensions
+	humanOwner     string
+	automated      bool
+	grantedTools   []string
+	runID          string
+	harness        fleet.Harness
+	prompt         string // with its quote, snippets and files written in
+	images         []string
+	conversation   string // a saved conversation's id, or empty
+	cwd            string // as asked; empty for the conversation's own
+	sessionPath    string
+	model          string
+	thinkingLevel  string
+	interactive    bool
+	told           []string      // what this turn's agent must know besides its instructions
+	signIn         base.SignInId // whose sign-in runs it: revoked, its runs end
+	by             writer
+	nonOwner       bool
 }
 
 // chatRun is one turn being run.
 type chatRun struct {
-	id     string
-	turn   chatTurn
-	log    *runLog
-	done   chan struct{}
-	ctx    context.Context
-	cancel context.CancelFunc
-	chat   string // its line in chatLines, which guards the fields below
-	said   string // the saved message it answers
-	after  string // the run it followed
+	outcome string // final persistence outcome, read after done closes
+	id      string
+	turn    chatTurn
+	log     *runLog
+	done    chan struct{}
+	ctx     context.Context
+	cancel  context.CancelFunc
+	chat    string // its line in chatLines, which guards the fields below
+	said    string // the saved message it answers
+	after   string // the run it followed
 	// stopped is set by Stop before the run ends: what waits behind it must not start.
 	stopped bool
 	// ending is set once its answer is saved and what waits behind it starts.
@@ -187,6 +193,12 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		by:            s.writerOf(r),
 		nonOwner:      !owner,
 	}
+	if owner && s.cfg.Runtime != nil && s.cfg.Runtime.ThingsWorld() != nil {
+		turn.humanOwner = s.cfg.Runtime.ThingsWorld().MachineOwner()
+		if principal := s.principalOf(r); principal != nil {
+			turn.humanOwner = string(principal.Person)
+		}
+	}
 	turn.prompt, turn.images = s.composePrompt(req.Prompt, req.Quote, req.ContextSnippets, req.Attachments, owner, turn.by.person)
 	if p := s.principalOf(r); p != nil {
 		turn.signIn = p.SignIn
@@ -287,6 +299,12 @@ func validateSharedTurnCWD(raw string) (string, error) {
 
 // beginTurn saves the message in its conversation and starts its run, after another when it waited for that one.
 func (s *Server) beginTurn(ctx context.Context, turn chatTurn, after string) (*chatRun, error) {
+	s.admissionMu.RLock()
+	defer s.admissionMu.RUnlock()
+	return s.startTurn(ctx, turn, after)
+}
+
+func (s *Server) startTurn(ctx context.Context, turn chatTurn, after string) (*chatRun, error) {
 	if !s.mayStillSend(ctx, turn) {
 		return nil, errMayNotSend
 	}
@@ -325,6 +343,14 @@ func (s *Server) beginTurn(ctx context.Context, turn chatTurn, after string) (*c
 				said, err = s.cfg.Runtime.AppendDurableMessage(saveCtx, turn.conversation, "user", turn.prompt)
 			}
 		}
+		if err == nil && chat.Private && turn.humanOwner != "" && !turn.automated && turn.harness.ID == "pig" && turn.sessionPath == "" {
+			workspace := cmp.Or(chat.Project, chat.CWD)
+			if project, ok := s.cfg.Runtime.CodingProjectAt(workspace); ok {
+				workspace = project.ID
+			}
+			scope, _ := json.Marshal(map[string]string{"owner": turn.humanOwner, "workspace": workspace, "conversation": chat.ID, "dataDir": s.cfg.Runtime.DataDir()})
+			turn.privateContext = string(scope)
+		}
 		if turn.harness.ID == "pig" {
 			turn.model = cmp.Or(turn.model, chat.Model)
 		}
@@ -334,7 +360,11 @@ func (s *Server) beginTurn(ctx context.Context, turn chatTurn, after string) (*c
 		}
 	}
 	runCtx, cancel := context.WithCancel(context.Background())
-	run := newChatRun(runCtx, cancel, s.runner.NextRunID(), turn, said.ID)
+	runID := turn.runID
+	if runID == "" {
+		runID = s.runner.NextRunID()
+	}
+	run := newChatRun(runCtx, cancel, runID, turn, said.ID)
 	run.after = after
 	s.recordLog("info", "chat", fmt.Sprintf("start run %s harness=%s", run.id, turn.harness.ID))
 	s.registerRunCancelForPerson(run.id, turn.conversation, turn.by.person, cancel)
@@ -413,6 +443,7 @@ func (s *Server) runTurn(ctx context.Context, run *chatRun, said runtime.Durable
 	})
 	emit := func(ev harness.StreamEvent) { run.log.add(answer.take(ev)) }
 	fail := func(why, cause string) {
+		run.outcome = cause
 		if why != "" {
 			emit(harness.StreamEvent{Type: "error", RunID: run.id, Harness: h.ID, Error: why})
 		}
@@ -446,7 +477,23 @@ func (s *Server) runTurn(ctx context.Context, run *chatRun, said runtime.Durable
 	if harness.SupportsFileArgs(h.ID, h.BinaryPath) {
 		images = turn.images
 	}
-	_ = s.runner.Run(ctx, harness.RunRequest{
+	if turn.privateContext != "" {
+		for _, entry := range s.cfg.Runtime.CoordinatorExtensions() {
+			promptArgs = append(promptArgs, "--extension", entry)
+		}
+	}
+	env := append(s.turnEnv(turn.model), "PIG_ROAM_PRIVATE_CONTEXT="+turn.privateContext)
+	off := s.toolsOff()
+	if turn.automated {
+		env = append(env, "PIG_ROAM_AUTOMATED_TURN=1")
+		promptArgs = append(promptArgs, "--no-tools", "--no-mcp", "--no-extensions")
+		if len(turn.grantedTools) > 0 {
+			promptArgs = append(promptArgs, "--tools", strings.Join(turn.grantedTools, ","))
+		} else {
+			off = append(off, "*")
+		}
+	}
+	runErr := s.runner.Run(ctx, harness.RunRequest{
 		RunID:          run.id,
 		ConversationID: turn.conversation,
 		HarnessID:      h.ID,
@@ -457,14 +504,18 @@ func (s *Server) runTurn(ctx context.Context, run *chatRun, said runtime.Durable
 		Model:          turn.model,
 		ThinkingLevel:  thinkingLevelFor(h, turn.thinkingLevel),
 		ExtraArgs:      h.Args,
-		Env:            s.turnEnv(turn.model),
-		ToolsOff:       s.toolsOff(),
+		Env:            env,
+		ToolsOff:       off,
 		PromptArgs:     promptArgs,
 		FileArgs:       images,
 		Interactive:    turn.interactive,
 	}, emit)
 	if turn.conversation == "" {
 		return
+	}
+	run.outcome = "failed"
+	if ctx.Err() != nil {
+		run.outcome = "cancelled"
 	}
 	saved, ok := answer.turn()
 	if !ok {
@@ -474,6 +525,11 @@ func (s *Server) runTurn(ctx context.Context, run *chatRun, said runtime.Durable
 	defer cancel()
 	if entry, err := s.cfg.Runtime.AppendDurableAssistantTurn(saveCtx, turn.conversation, saved); err == nil {
 		last = entry
+		if saved.Stopped || ctx.Err() != nil {
+			run.outcome = "cancelled"
+		} else if runErr == nil && saved.Error == "" {
+			run.outcome = "succeeded"
+		}
 	}
 }
 

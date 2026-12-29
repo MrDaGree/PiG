@@ -431,6 +431,14 @@ func (s *Server) handleChatSteer(w http.ResponseWriter, r *http.Request) {
 	if (over || errors.Is(err, harness.ErrNoMidTurnInput)) && req.Mode != "interrupt" && strings.TrimSpace(req.Text) != "" {
 		item := queuedMessage{Text: req.Text, Prompt: prompt, Quote: req.Quote, Attachments: req.Attachments}
 		state, qerr := s.queueBehind(runID, item, func(turn *chatTurn) {
+			turn.runID, turn.privateContext, turn.humanOwner = "", "", ""
+			turn.automated, turn.grantedTools = false, nil
+			if canSend && s.cfg.Runtime != nil && s.cfg.Runtime.ThingsWorld() != nil {
+				turn.humanOwner = s.cfg.Runtime.ThingsWorld().MachineOwner()
+				if p := s.principalOf(r); p != nil {
+					turn.humanOwner = string(p.Person)
+				}
+			}
 			turn.images, turn.signIn, turn.by, turn.nonOwner = images, "", s.writerOf(r), !canSend
 			if turn.nonOwner {
 				turn.cwd = ""

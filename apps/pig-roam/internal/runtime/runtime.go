@@ -246,7 +246,10 @@ type ApplyResult struct {
 // Runtime manages a live PiG Roam self-hosting instance: Chord plugin runtime,
 // Durable SQLite session storage, hot plugin apply/rollback, and instance.json lifecycle.
 type Runtime struct {
-	mu sync.Mutex
+	coordinators     map[string]*plugins.NodeReference
+	coordinatorLives map[string]coordinatorLife
+	pluginTurn       func(context.Context, map[string]any) (any, error)
+	mu               sync.Mutex
 
 	name              string
 	pid               int
@@ -853,6 +856,7 @@ func (r *Runtime) startChordUnlocked(ctx context.Context, apiModulePath string, 
 		}
 	}
 
+	r.bindCoordinators(bindCtx, app.Node)
 	if r.chordURL != "" {
 		waitChordHTTPReady(bindCtx, r.chordURL)
 	}
@@ -1332,6 +1336,22 @@ func (r *Runtime) handleServerSocketRequest(req any) (any, error) {
 		}
 	}
 	switch kind {
+	case "plugin-turn":
+		r.mu.Lock()
+		handler := r.pluginTurn
+		id, _ := m["plugin"].(string)
+		life, active := r.coordinatorLives[id]
+		ref := r.coordinators[id]
+		active = active && !r.closed && ref != nil && ref.State().Value().Kind == chordhost.RefStateLive
+		r.mu.Unlock()
+		if !active || handler == nil {
+			return map[string]any{"error": "plugin coordinator unavailable"}, nil
+		}
+		value, err := handler(life.Context, m)
+		if err != nil {
+			return map[string]any{"error": err.Error()}, nil
+		}
+		return value, nil
 	case "status":
 		return statusFn(), nil
 	case "command":
@@ -1689,6 +1709,9 @@ func (r *Runtime) Apply(ctx context.Context) (ApplyResult, error) {
 		res.DirtyPlugins = append(res.DirtyPlugins, marks.Dirty...)
 		sort.Strings(res.DirtyPlugins)
 	}
+	if err == nil && !res.RolledBack {
+		r.bindCoordinators(ctx, chordApp.Node)
+	}
 	res.WebScripts = readWebScriptsSnapshot(chordApp)
 	res.Errors = append(adoptProblems, errMsgs...)
 	if len(res.Errors) > 0 {
@@ -1792,6 +1815,7 @@ func (r *Runtime) Close(ctx context.Context) error {
 		return nil
 	}
 	r.closed = true
+	r.stopCoordinatorLives()
 	chordApp, chordNode := r.chordApp, r.chordNode
 	notesRef := r.notesStoreRef
 	r.notesStoreRef = nil

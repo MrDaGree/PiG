@@ -15,6 +15,34 @@ The page loads upstream's library, with React, only while such a plugin is on. I
 
 A new plugin for this app imports from `@pig-roam/app/v1` and `@pig-roam/app/v1/web` and draws with DOM calls.
 
+## Memory, Scheduling and Webhooks
+
+These optional plugins run on the Roam coordinator with Node 24 and the PiG harness. From the repository root, install any subset into the instance data directory. For the default instance run
+
+```sh
+node apps/pig-roam/plugins/install.mjs ~/.pig-roam/default memory scheduling webhooks
+```
+
+Choose **Apply** in Roam's plugin manager or restart the coordinator. As an owner, use **Open Memory**, **Open Scheduling** or **Open Webhooks** in the command palette. Re-running the installer replaces the package code. Plugin state lives separately under the instance’s `plugin-data/` directory. Back up the entire instance to keep conversations, vault secrets, admission records and plugin data together.
+
+| Plugin | First use |
+| --- | --- |
+| Memory | Choose **Start private chat** and ask PiG to remember a preference or a workspace fact. Start another private chat to use it. The inspector lets you review, correct and forget individual entries or clear a store. Each conversation takes a snapshot on its first private turn. |
+| Scheduling | Name a job, enter its workspace and instruction, and choose a five-field numeric cron expression with an IANA time zone or a whole-minute heartbeat. Preview the next three occurrences, save, then use **Run now** to try it immediately. The coordinator must be running for unattended execution. |
+| Webhooks | Capture a test delivery or name a route, choose its authentication method, and list the scalar payload fields to send to PiG. An optional exact string filter limits which events start runs. Forward HTTPS requests for `/webhooks/<route-name>` to the plugin listener. |
+
+For each job or webhook route choose **Use an existing session**, **Create once and reuse**, or **New every run**. Fresh sessions are the default. Selecting an ordinary existing session asks the owner to make it private. A deleted bound session produces an error in history. An uncertain turn after a crash is marked interrupted. Reused sessions carry their existing transcript. Automated turns receive only the selected read-only tools, with an empty grant by default.
+
+The webhook listener defaults to `127.0.0.1:8644`. Set `PIG_ROAM_WEBHOOK_PORT` to change the port. For a container with a host-side TLS proxy, set `PIG_ROAM_WEBHOOK_HOST=0.0.0.0` inside the container and publish `127.0.0.1:8644:8644`. Configure the sender for JSON and the same signing secret. A first accepted delivery returns HTTP 202 with a receipt. Repeated delivery IDs or identical signed bodies on that route return the same receipt for seven days, so byte-identical events coalesce. **Refresh history** shows execution status and links to admitted sessions.
+
+**Inspect an unknown sender.** Open **Webhooks → Start capture** and copy the capture path. Append it to the externally reachable HTTPS origin that forwards to the webhook listener, paste that URL into your service, and trigger a test. Choose **Show deliveries** to see the request method, header names and values, query parameter names, content type and body. Credential-like header values are masked. The last five requests are kept in memory for ten minutes, with a 16 KiB body preview per request. Binary previews use base64. **Clear capture** erases the samples and closes the URL. Capture accepts arbitrary body formats and never starts a session.
+
+**Enable live deliveries.** Select the authentication your sender supports. GitHub uses its signature, event and delivery headers. **Bearer token** reads the shared secret from `Authorization: Bearer …`. **Token in a custom header** uses the exact secret value from the named header. If the service only lets you set a URL, select **Secret in webhook URL**, generate a random URL-safe secret of 24–128 characters, and configure `/webhooks/<route>/<secret>` on the sender. Treat the entire URL as a credential and redact it from proxy access logs. For each generic mode, choose JSON or URL-encoded forms to project selected fields, or raw UTF-8 text to pass a text or XML body as the `body` field. Identical bodies share one receipt. A provider-specific signature requires its own verifier.
+
+For a separate local forwarding example, see the [FastAPI relay](../examples/webhooks/README.md).
+
+See the [per-plugin specifications](plugin-plans/README.md) for the destination and recovery contracts.
+
 ## Directory Layout
 
 Each plugin is a directory containing `package.json` plus one or more entrypoints:

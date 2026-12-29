@@ -2616,3 +2616,21 @@ Locked by: `TestPiShimArguments`, `TestPiShimNestedLifetime`, `TestPiShimRefuses
 Remove when: upstream extensions can select a subagent executable without relying on the command name `pi`.
 
 SCRUTINIZED:approved 2026-12-21 text-sha256:0582a5dcba2eb0e9 for implementation in Checkpoint 12. Record pending owner review.
+
+## D671 Optional PiG Roam memory, schedules and signed webhook deliveries
+
+Summary: Selected Roam packages add private memory, scheduled turns and signed webhook deliveries with a durable choice of destination session.
+
+Audience: runtime
+
+Stock disposition: optional Roam Packages. Selected coordinator facets own their storage, timers, listener and inspector. Roam supplies the inert coordinator operation and owner-only conversation marker. The owner approved both additions.
+
+What: Memory supplies bounded owner preferences and workspace notes to private PiG chats. Scheduling and Webhooks submit scoped turns to an existing private chat, a chat created once for a source, or a fresh chat per trigger. Durable admissions prevent uncertain retries from repeating a turn.
+
+Why: Installed Roam plugins need to run while the owner's browser is closed and preserve session access across project sharing and forks.
+
+Call-site markers: `apps/pig-roam/internal/runtime/coordinator.go`, `apps/pig-roam/internal/server/plugin_turn.go`, `apps/pig-roam/internal/runtime/durable_ops.go` and the three package entrypoints under `apps/pig-roam/plugins/`.
+
+Locked by: `TestInstalledScheduleAndMemory`, `TestPrivateMarkerSurvivesForkBeforeMarkerAndProjectSharing` and `apps/pig-roam/scripts/install/automation-plugins.test.mjs`.
+
+Remove when: upstream Roam provides equivalent package-level coordinator and private-conversation operations.

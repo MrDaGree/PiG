@@ -87,7 +87,7 @@ func (r *Runtime) SharedConversations(ctx context.Context, caller things.Caller)
 		return nil, err
 	}
 	for _, conv := range all {
-		if folders[conv.projectFolder()] >= MayRead && !conv.Archived {
+		if !conv.Private && folders[conv.projectFolder()] >= MayRead && !conv.Archived {
 			out = append(out, conv)
 		}
 	}
@@ -134,7 +134,7 @@ func (r *Runtime) SharedConversation(ctx context.Context, caller things.Caller, 
 		return DurableConversationSummary{}, NotShared, ErrNotShared
 	}
 	conv, deleted, err := r.buildDurableConversationSummary(ctx, h, durable.ConversationRecord{Id: id})
-	if err != nil || deleted || conv.Archived || folders[conv.projectFolder()] == NotShared {
+	if err != nil || deleted || conv.Private || conv.Archived || folders[conv.projectFolder()] == NotShared {
 		return DurableConversationSummary{}, NotShared, ErrNotShared
 	}
 	return conv, folders[conv.projectFolder()], nil

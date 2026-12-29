@@ -30,6 +30,8 @@ const (
 
 // DurableConversationSummary is the JSON summary of one Durable conversation in durable.sqlite.
 type DurableConversationSummary struct {
+	binding     string
+	Private     bool   `json:"private,omitempty"`
 	ID          string `json:"id"`
 	ParentID    string `json:"parentId,omitempty"`
 	ForkEntryID string `json:"forkEntryId,omitempty"`
@@ -195,6 +197,16 @@ func (r *Runtime) CreateDurableConversation(ctx context.Context, title, cwd stri
 // CreateDurableConversationIn is CreateDurableConversation for a session of the project at folder project, which may work in
 // another folder cwd.
 func (r *Runtime) CreateDurableConversationIn(ctx context.Context, title, cwd, project string) (DurableConversationSummary, error) {
+	return r.createConversation(ctx, title, cwd, project, false, "")
+}
+
+// pig additive (D671): record owner-only visibility in durable history.
+// CreatePrivateConversation records owner-only visibility in the first entry, including in forks and backups.
+func (r *Runtime) CreatePrivateConversation(ctx context.Context, title, cwd, project string) (DurableConversationSummary, error) {
+	return r.createConversation(ctx, title, cwd, project, true, "")
+}
+
+func (r *Runtime) createConversation(ctx context.Context, title, cwd, project string, private bool, binding string) (DurableConversationSummary, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -210,8 +222,14 @@ func (r *Runtime) CreateDurableConversationIn(ctx context.Context, title, cwd, p
 	opts := durableharness.ConversationCreateOptions{
 		Ownership: durable.ConversationOwnership{Kind: durable.ConversationOwnerless},
 	}
-	if title != "" || cwd != "" {
+	if private || title != "" || cwd != "" {
 		meta := map[string]any{"createdAt": nowMs}
+		if private {
+			meta["private"] = true
+			if binding != "" {
+				meta["pluginBinding"] = binding
+			}
+		}
 		if title != "" {
 			meta["title"] = title
 		}
@@ -250,6 +268,42 @@ func (r *Runtime) CreateDurableConversationIn(ctx context.Context, title, cwd, p
 		summary.Title = truncateDurableTitle(title)
 	}
 	return summary, nil
+}
+
+// RecoverPrivateBinding resolves an interrupted create, whose binding was committed in the first durable entry.
+// Admission serializes calls per instance. A deleted or archived target stays unavailable.
+func (r *Runtime) RecoverPrivateBinding(ctx context.Context, key, title, cwd string, recovering bool) (DurableConversationSummary, error) {
+	if recovering {
+		h, storage, err := r.durableHandles()
+		if err != nil {
+			return DurableConversationSummary{}, err
+		}
+		var cursor durable.Cursor
+		for {
+			page, err := storage.ScanConversations(ctx, durable.ConversationQuery{}, 200, cursor)
+			if err != nil {
+				return DurableConversationSummary{}, err
+			}
+			for _, rec := range page.Items {
+				summary, deleted, err := r.buildDurableConversationSummary(ctx, h, rec)
+				if err != nil {
+					return DurableConversationSummary{}, err
+				}
+				if summary.binding != key {
+					continue
+				}
+				if deleted || summary.Archived {
+					return DurableConversationSummary{}, errors.New("bound session unavailable")
+				}
+				return summary, nil
+			}
+			if page.Next == nil {
+				break
+			}
+			cursor = *page.Next
+		}
+	}
+	return r.createConversation(ctx, title, cwd, "", true, key)
 }
 
 // DurableConversationCWD returns the stored working directory for a Durable conversation, if any.
@@ -581,6 +635,29 @@ func (r *Runtime) AppendDurableAssistantTurn(ctx context.Context, convID string,
 	return entryRecordToView(rec, ""), nil
 }
 
+// KeepConversationPrivate restricts access to the conversation and future forks.
+func (r *Runtime) KeepConversationPrivate(ctx context.Context, convID string) error {
+	h, _, err := r.durableHandles()
+	if err != nil {
+		return err
+	}
+	id, err := parseDurableConversationID(convID)
+	if err != nil {
+		return err
+	}
+	conv, err := h.Conversation(ctx, id)
+	if err != nil {
+		return err
+	}
+	if conv == nil {
+		return errors.New("conversation not found")
+	}
+	_, err = durable.Commit(ctx, conv, func(tx durable.Tx) (durable.EntryRecord, error) {
+		return tx.AppendEntry(id, durable.EntryDraft{Kind: durableMetaEntryKind, Data: map[string]any{"private": true}})
+	})
+	return err
+}
+
 // ForkDurableConversation forks an existing Durable conversation at entryID,
 // returning the newly created branched conversation summary.
 func (r *Runtime) ForkDurableConversation(ctx context.Context, convID, entryID string) (DurableConversationSummary, error) {
@@ -607,9 +684,19 @@ func (r *Runtime) ForkDurableConversation(ctx context.Context, convID, entryID s
 		return DurableConversationSummary{}, fmt.Errorf("durable conversation %d not found", id)
 	}
 
-	branch, err := conv.Fork(ctx, at, durableharness.ConversationCreateOptions{
-		Ownership: durable.ConversationOwnership{Kind: durable.ConversationOwnerless},
-	})
+	facts, err := r.conversationFacts(ctx, conv)
+	if err != nil {
+		return DurableConversationSummary{}, err
+	}
+	opts := durableharness.ConversationCreateOptions{Ownership: durable.ConversationOwnership{Kind: durable.ConversationOwnerless}}
+	if facts.private {
+		// A fork can start before the owner marked the source private.
+		opts.Init = func(tx durable.Tx, child durable.ConversationId) error {
+			_, err := tx.AppendEntry(child, durable.EntryDraft{Kind: durableMetaEntryKind, Data: map[string]any{"private": true}})
+			return err
+		}
+	}
+	branch, err := conv.Fork(ctx, at, opts)
 	if err != nil {
 		return DurableConversationSummary{}, fmt.Errorf("fork durable conversation %d at entry %d: %w", id, at, err)
 	}
@@ -681,7 +768,7 @@ func (r *Runtime) RewindDurableConversation(ctx context.Context, convID, entryID
 			return DurableConversationSummary{}, err
 		}
 	} else {
-		rewound, err = r.CreateDurableConversationIn(ctx, origSummary.Title, origSummary.CWD, origSummary.Project)
+		rewound, err = r.createConversation(ctx, origSummary.Title, origSummary.CWD, origSummary.Project, origSummary.Private, "")
 		if err != nil {
 			return DurableConversationSummary{}, err
 		}
@@ -970,6 +1057,7 @@ func (r *Runtime) DeleteDurableConversation(ctx context.Context, convID string) 
 	if err != nil {
 		return fmt.Errorf("delete durable conversation %d: %w", id, err)
 	}
+	r.notifyConversationDeleted(ctx, convID)
 	return nil
 }
 
@@ -1092,14 +1180,16 @@ func (r *Runtime) buildDurableConversationSummary(ctx context.Context, h durable
 
 	conv, err := h.Conversation(ctx, rec.Id)
 	if err != nil || conv == nil {
-		return summary, false, nil
+		return summary, false, err
 	}
 
 	facts, err := r.conversationFacts(ctx, conv)
 	if err != nil {
-		return summary, false, nil
+		return summary, false, err
 	}
 
+	summary.binding = facts.binding
+	summary.Private = facts.private
 	summary.EntryCount = facts.count
 	summary.CreatedAt = facts.createdAt
 	summary.UpdatedAt = facts.updatedAt
@@ -1123,18 +1213,23 @@ func (r *Runtime) buildDurableConversationSummary(ctx context.Context, h durable
 // conversationFacts is what a summary takes from a conversation's entries. The latest title, folder, model and marks win, and
 // they may be as old as the conversation.
 type conversationFacts struct {
-	last                             durable.EntryId // the newest entry read
-	count                            int
-	title, cwd, model, firstUserText string
-	project                          string
-	createdAt, updatedAt             int64
-	deleted, archived, pinned        bool
+	binding                            string
+	last                               durable.EntryId // the newest entry read
+	count                              int
+	title, cwd, model, firstUserText   string
+	project                            string
+	createdAt, updatedAt               int64
+	deleted, archived, pinned, private bool
 }
 
-func (f *conversationFacts) add(entry durable.EntryRecord) {
+func (f *conversationFacts) add(entry durable.EntryRecord, own durable.ConversationId) {
 	f.last = entry.Id
 	if entry.Kind == durableMetaEntryKind {
 		meta := extractDurableMeta(entry.Data)
+		if entry.ConversationId == own && meta.PluginBinding != "" {
+			f.binding = meta.PluginBinding
+		}
+		f.private = f.private || meta.Private
 		f.title = cmp.Or(meta.Title, f.title)
 		f.cwd = cmp.Or(meta.CWD, f.cwd)
 		f.model = cmp.Or(meta.Model, f.model)
@@ -1180,7 +1275,7 @@ func (r *Runtime) conversationFacts(ctx context.Context, conv durableharness.Con
 			return conversationFacts{}, err
 		}
 		for _, entry := range page.Items {
-			facts.add(entry)
+			facts.add(entry, conv.Id())
 		}
 		if page.Next == nil || len(page.Items) == 0 {
 			break
@@ -1391,15 +1486,17 @@ func extractSystemContentText(content ai.SystemContent) string {
 }
 
 type durableMetaPayload struct {
-	Title     string `json:"title"`
-	CWD       string `json:"cwd"`
-	Model     string `json:"model"`
-	Project   string `json:"project"`
-	CreatedAt int64  `json:"createdAt"`
-	UpdatedAt int64  `json:"updatedAt"`
-	Deleted   *bool  `json:"deleted"`
-	Archived  *bool  `json:"archived"`
-	Pinned    *bool  `json:"pinned"`
+	PluginBinding string `json:"pluginBinding"`
+	Private       bool   `json:"private"`
+	Title         string `json:"title"`
+	CWD           string `json:"cwd"`
+	Model         string `json:"model"`
+	Project       string `json:"project"`
+	CreatedAt     int64  `json:"createdAt"`
+	UpdatedAt     int64  `json:"updatedAt"`
+	Deleted       *bool  `json:"deleted"`
+	Archived      *bool  `json:"archived"`
+	Pinned        *bool  `json:"pinned"`
 	// RestoredFrom is the origin of a conversation that came out of a backup.
 	RestoredFrom string `json:"restoredFrom"`
 }
